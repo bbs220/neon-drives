@@ -13,7 +13,7 @@ const GridHelperXYZ = ({ targetRef }: typeGridHelperXYZProps) => {
   const params = useTweakpane(
     { title: "📐 XYZ Grid", expanded: false },
     {
-      visible: { value: true, label: "show xyz grid" },
+      visible: { value: false, label: "show xyz grid" },
       cellSize: {
         value: worldConstants.wfc.blockSize,
         min: 16,
