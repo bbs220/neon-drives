@@ -11,7 +11,7 @@ export const respawnValues = {
       rotation: [0, 0, 0] as [number, number, number],
     },
     car01: {
-      position: [0, 5, -64] as [number, number, number],
+      position: [-32, 2, 60] as [number, number, number],
       rotation: [0, Math.PI, 0] as [number, number, number],
     },
     car02: {
