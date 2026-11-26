@@ -141,8 +141,8 @@ const TrackPieceDeadEnd = ({
     const cCol: number[] = [];
     const cIdx: number[] = [];
     const turnDashes = 8;
-    const turnSpan = Math.PI * 1.4;
-    const turnStart = Math.PI * 0.2;
+    const turnSpan = Math.PI * 2;
+    const turnStart = 0;
     const turnStep = turnSpan / turnDashes;
     for (let i = 0; i < turnDashes; i++) {
       const t0 = turnStart + i * turnStep + turnStep * 0.15;
@@ -195,7 +195,7 @@ const TrackPieceDeadEnd = ({
       railingColliderGeo: makeEnclosureWall(1.0),
       centerTurnGeo: makeGeo(cPos, cIdx),
       railingPosts: posts,
-      straightDashes: [5.33, 16, 26.67],
+      straightDashes: [16, 26.67],
       dashLen: (64 / 6) * 0.7,
     };
   }, []);
