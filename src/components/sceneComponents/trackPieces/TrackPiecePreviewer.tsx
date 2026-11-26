@@ -1,6 +1,7 @@
 import { useTweakpane } from "../../../hooks/useTweakpane";
 import TrackPieceCurve2x2 from "./TrackPieceCurve2x2";
 import TrackPieceStraight from "./TrackPieceStraight";
+import TrackPieceCorner from "./TrackPieceCorner";
 
 // interactive tweakpane inspector and showroom for modular track pieces
 const TrackPiecePreviewer = () => {
@@ -9,10 +10,11 @@ const TrackPiecePreviewer = () => {
     {
       visible: { value: true, label: "show inspector" },
       selectedPiece: {
-        value: "straight",
+        value: "corner",
         options: {
           "2x2 sweeping drift curve": "curve2x2",
           "1x1 straight road": "straight",
+          "1x1 tight corner": "corner",
         },
         label: "active piece",
       },
@@ -44,6 +46,9 @@ const TrackPiecePreviewer = () => {
       )}
       {params.selectedPiece === "straight" && (
         <TrackPieceStraight showBarriers={barriers} />
+      )}
+      {params.selectedPiece === "corner" && (
+        <TrackPieceCorner showBarriers={barriers} />
       )}
     </group>
   );
