@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import * as THREE from "three";
+import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
+import { propSet } from "../../../utils/assetpaths";
 import { type typeTrackPieceProps } from "./trackPieceTypes";
 
 // helper to build curved annular strip geometry
@@ -49,6 +51,27 @@ const TrackPieceCurve2x2 = ({
   rotation = [0, 0, 0],
   showBarriers = true,
 }: typeTrackPieceProps) => {
+  // load small fence prop for barrier posts
+  const fenceGLTF = useGLTF(propSet.fenceSmall);
+
+  // extract renderable meshes from loaded fence prop
+  const fenceParts = useMemo(() => {
+    const parts: {
+      geometry: THREE.BufferGeometry;
+      material: THREE.Material | THREE.Material[];
+    }[] = [];
+    fenceGLTF.scene.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        parts.push({
+          geometry: mesh.geometry,
+          material: mesh.material,
+        });
+      }
+    });
+    return parts;
+  }, [fenceGLTF]);
+
   // memoize all procedural geometries for the sweeping turn
   const {
     roadGeo,
@@ -56,8 +79,10 @@ const TrackPieceCurve2x2 = ({
     outerLineGeo,
     centerlineGeo,
     innerKerbGeo,
+    outerKerbGeo,
     barrierGeo,
-    neonRailGeo,
+    railingColliderGeo,
+    railingPosts,
   } = useMemo(() => {
     // asphalt driving surface
     const road = createCurvedStrip(84, 108, 0.05, 48);
@@ -122,12 +147,12 @@ const TrackPieceCurve2x2 = ({
       const isCyan = i % 2 === 0;
       const r = isCyan ? 0.0 : 1.0;
       const g = isCyan ? 0.95 : 0.0;
-      const b = isCyan ? 1.0 : 1.0;
+      const b = 1.0;
 
-      const baseIdx = i * 4;
-      kPos.push(64 - 81.5 * Math.cos(a0), 0.22, 64 - 81.5 * Math.sin(a0));
+      const baseIdx = kPos.length / 3;
+      kPos.push(64 - 81.5 * Math.cos(a0), 0.44, 64 - 81.5 * Math.sin(a0));
       kPos.push(64 - 84.0 * Math.cos(a0), 0.06, 64 - 84.0 * Math.sin(a0));
-      kPos.push(64 - 81.5 * Math.cos(a1), 0.22, 64 - 81.5 * Math.sin(a1));
+      kPos.push(64 - 81.5 * Math.cos(a1), 0.44, 64 - 81.5 * Math.sin(a1));
       kPos.push(64 - 84.0 * Math.cos(a1), 0.06, 64 - 84.0 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
@@ -136,6 +161,19 @@ const TrackPieceCurve2x2 = ({
 
       kIndices.push(baseIdx, baseIdx + 2, baseIdx + 1);
       kIndices.push(baseIdx + 1, baseIdx + 2, baseIdx + 3);
+
+      const backBaseIdx = kPos.length / 3;
+      kPos.push(64 - 81.5 * Math.cos(a0), 0.44, 64 - 81.5 * Math.sin(a0));
+      kPos.push(64 - 81.5 * Math.cos(a0), 0.0, 64 - 81.5 * Math.sin(a0));
+      kPos.push(64 - 81.5 * Math.cos(a1), 0.44, 64 - 81.5 * Math.sin(a1));
+      kPos.push(64 - 81.5 * Math.cos(a1), 0.0, 64 - 81.5 * Math.sin(a1));
+
+      for (let c = 0; c < 4; c++) {
+        kColors.push(r * 0.7, g * 0.7, b * 0.7);
+      }
+
+      kIndices.push(backBaseIdx, backBaseIdx + 1, backBaseIdx + 2);
+      kIndices.push(backBaseIdx + 1, backBaseIdx + 3, backBaseIdx + 2);
     }
 
     kerb.setAttribute("position", new THREE.Float32BufferAttribute(kPos, 3));
@@ -143,62 +181,126 @@ const TrackPieceCurve2x2 = ({
     kerb.setIndex(kIndices);
     kerb.computeVertexNormals();
 
+    // outer apex rumble kerb with elevated beveled teeth
+    const outKerb = new THREE.BufferGeometry();
+    const okPos: number[] = [];
+    const okColors: number[] = [];
+    const okIndices: number[] = [];
+
+    for (let i = 0; i < kerbTeeth; i++) {
+      const a0 = i * kerbStep;
+      const a1 = (i + 1) * kerbStep;
+      const isCyan = i % 2 === 0;
+      const r = isCyan ? 0.0 : 1.0;
+      const g = isCyan ? 0.95 : 0.0;
+      const b = 1.0;
+
+      const baseIdx = okPos.length / 3;
+      okPos.push(64 - 110.5 * Math.cos(a0), 0.44, 64 - 110.5 * Math.sin(a0));
+      okPos.push(64 - 108.0 * Math.cos(a0), 0.06, 64 - 108.0 * Math.sin(a0));
+      okPos.push(64 - 110.5 * Math.cos(a1), 0.44, 64 - 110.5 * Math.sin(a1));
+      okPos.push(64 - 108.0 * Math.cos(a1), 0.06, 64 - 108.0 * Math.sin(a1));
+
+      for (let c = 0; c < 4; c++) {
+        okColors.push(r, g, b);
+      }
+
+      okIndices.push(baseIdx, baseIdx + 1, baseIdx + 2);
+      okIndices.push(baseIdx + 1, baseIdx + 3, baseIdx + 2);
+
+      const backBaseIdx = okPos.length / 3;
+      okPos.push(64 - 110.5 * Math.cos(a0), 0.44, 64 - 110.5 * Math.sin(a0));
+      okPos.push(64 - 110.5 * Math.cos(a0), 0.0, 64 - 110.5 * Math.sin(a0));
+      okPos.push(64 - 110.5 * Math.cos(a1), 0.44, 64 - 110.5 * Math.sin(a1));
+      okPos.push(64 - 110.5 * Math.cos(a1), 0.0, 64 - 110.5 * Math.sin(a1));
+
+      for (let c = 0; c < 4; c++) {
+        okColors.push(r * 0.7, g * 0.7, b * 0.7);
+      }
+
+      okIndices.push(backBaseIdx, backBaseIdx + 2, backBaseIdx + 1);
+      okIndices.push(backBaseIdx + 1, backBaseIdx + 2, backBaseIdx + 3);
+    }
+
+    outKerb.setAttribute("position", new THREE.Float32BufferAttribute(okPos, 3));
+    outKerb.setAttribute("color", new THREE.Float32BufferAttribute(okColors, 3));
+    outKerb.setIndex(okIndices);
+    outKerb.computeVertexNormals();
+
     // outer crash barrier wall
     const wallGeo = new THREE.BufferGeometry();
     const wPos: number[] = [];
     const wIndices: number[] = [];
     const wallSegments = 48;
 
-    for (let i = 0; i <= wallSegments; i++) {
-      const t = i / wallSegments;
-      const a = t * totalAngle;
-      const cosA = Math.cos(a);
-      const sinA = Math.sin(a);
+    const addCurvedWall = (
+      targetPos: number[],
+      targetIndices: number[],
+      radius: number,
+      height: number,
+      flipNormal: boolean,
+    ) => {
+      const offset = targetPos.length / 3;
+      for (let i = 0; i <= wallSegments; i++) {
+        const t = i / wallSegments;
+        const a = t * totalAngle;
+        const cosA = Math.cos(a);
+        const sinA = Math.sin(a);
 
-      wPos.push(64 - 110.5 * cosA, 0.0, 64 - 110.5 * sinA);
-      wPos.push(64 - 110.5 * cosA, 1.1, 64 - 110.5 * sinA);
+        targetPos.push(64 - radius * cosA, 0.0, 64 - radius * sinA);
+        targetPos.push(64 - radius * cosA, height, 64 - radius * sinA);
 
-      if (i < wallSegments) {
-        const v0 = i * 2;
-        const v1 = i * 2 + 1;
-        const v2 = (i + 1) * 2;
-        const v3 = (i + 1) * 2 + 1;
-        wIndices.push(v0, v1, v2);
-        wIndices.push(v1, v3, v2);
+        if (i < wallSegments) {
+          const v0 = offset + i * 2;
+          const v1 = offset + i * 2 + 1;
+          const v2 = offset + (i + 1) * 2;
+          const v3 = offset + (i + 1) * 2 + 1;
+          if (flipNormal) {
+            targetIndices.push(v0, v2, v1);
+            targetIndices.push(v1, v2, v3);
+          } else {
+            targetIndices.push(v0, v1, v2);
+            targetIndices.push(v1, v3, v2);
+          }
+        }
       }
-    }
+    };
+
+    addCurvedWall(wPos, wIndices, 110.5, 0.8, false);
+    addCurvedWall(wPos, wIndices, 81.5, 0.8, true);
 
     wallGeo.setAttribute("position", new THREE.Float32BufferAttribute(wPos, 3));
     wallGeo.setIndex(wIndices);
     wallGeo.computeVertexNormals();
 
-    // glowing neon rail on top of outer barrier
-    const railGeo = new THREE.BufferGeometry();
-    const rPos: number[] = [];
-    const rIndices: number[] = [];
+    // tall railing collider wall spanning one meter
+    const colGeo = new THREE.BufferGeometry();
+    const colPos: number[] = [];
+    const colIndices: number[] = [];
 
-    for (let i = 0; i <= wallSegments; i++) {
-      const t = i / wallSegments;
-      const a = t * totalAngle;
+    addCurvedWall(colPos, colIndices, 110.5, 1.0, false);
+    addCurvedWall(colPos, colIndices, 81.5, 1.0, true);
+
+    colGeo.setAttribute("position", new THREE.Float32BufferAttribute(colPos, 3));
+    colGeo.setIndex(colIndices);
+    colGeo.computeVertexNormals();
+
+    // vertical support posts along both kerb borders
+    const posts: { pos: [number, number, number]; rotY: number }[] = [];
+    const postCount = 16;
+    for (let i = 0; i <= postCount; i++) {
+      const a = (i / postCount) * totalAngle;
       const cosA = Math.cos(a);
       const sinA = Math.sin(a);
-
-      rPos.push(64 - 110.45 * cosA, 1.15, 64 - 110.45 * sinA);
-      rPos.push(64 - 110.55 * cosA, 1.15, 64 - 110.55 * sinA);
-
-      if (i < wallSegments) {
-        const v0 = i * 2;
-        const v1 = i * 2 + 1;
-        const v2 = (i + 1) * 2;
-        const v3 = (i + 1) * 2 + 1;
-        rIndices.push(v0, v2, v1);
-        rIndices.push(v1, v2, v3);
-      }
+      posts.push({
+        pos: [64 - 110.5 * cosA, 0.52, 64 - 110.5 * sinA],
+        rotY: -a,
+      });
+      posts.push({
+        pos: [64 - 81.5 * cosA, 0.52, 64 - 81.5 * sinA],
+        rotY: -a,
+      });
     }
-
-    railGeo.setAttribute("position", new THREE.Float32BufferAttribute(rPos, 3));
-    railGeo.setIndex(rIndices);
-    railGeo.computeVertexNormals();
 
     return {
       roadGeo: road,
@@ -206,8 +308,10 @@ const TrackPieceCurve2x2 = ({
       outerLineGeo: outerLine,
       centerlineGeo: centerGeo,
       innerKerbGeo: kerb,
+      outerKerbGeo: outKerb,
       barrierGeo: wallGeo,
-      neonRailGeo: railGeo,
+      railingColliderGeo: colGeo,
+      railingPosts: posts,
     };
   }, []);
 
@@ -224,45 +328,85 @@ const TrackPieceCurve2x2 = ({
           />
         </mesh>
 
-        {showBarriers && (
-          <mesh geometry={barrierGeo} receiveShadow castShadow>
+        {/* alternating apex rumble kerbs */}
+        <mesh geometry={innerKerbGeo} castShadow receiveShadow>
+          <meshStandardMaterial
+            vertexColors
+            roughness={0.4}
+            metalness={0.2}
+          />
+        </mesh>
+        <mesh geometry={outerKerbGeo} castShadow receiveShadow>
+          <meshStandardMaterial
+            vertexColors
+            roughness={0.4}
+            metalness={0.2}
+          />
+        </mesh>
+      </RigidBody>
+
+      {/* physical railing collision wall */}
+      {showBarriers && (
+        <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
+          <mesh geometry={railingColliderGeo}>
             <meshStandardMaterial
-              color="#1f232b"
-              roughness={0.5}
+              color="#00f3ff"
+              transparent
+              opacity={0.08}
+              roughness={0.2}
               metalness={0.8}
+              side={THREE.DoubleSide}
+              depthWrite={false}
             />
           </mesh>
-        )}
-      </RigidBody>
+        </RigidBody>
+      )}
+
+      {/* lower solid crash barrier wall */}
+      {showBarriers && (
+        <mesh geometry={barrierGeo} receiveShadow castShadow>
+          <meshStandardMaterial
+            color="#1f232b"
+            roughness={0.5}
+            metalness={0.8}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      )}
+
+      {/* vertical railing support posts */}
+      {showBarriers &&
+        railingPosts.map((post, idx) => (
+          <group
+            key={idx}
+            position={post.pos}
+            rotation={[0, post.rotY, 0]}
+            scale={[1.4, 1.0, 1.4]}
+          >
+            {fenceParts.map((part, pIdx) => (
+              <mesh
+                key={pIdx}
+                geometry={part.geometry}
+                material={part.material}
+                castShadow
+                receiveShadow
+              />
+            ))}
+          </group>
+        ))}
 
       {/* solid outer and inner edge striping */}
       <mesh geometry={innerLineGeo}>
         <meshBasicMaterial color="#00f3ff" />
       </mesh>
       <mesh geometry={outerLineGeo}>
-        <meshBasicMaterial color="#ffffff" />
+        <meshBasicMaterial color="#00f3ff" />
       </mesh>
 
       {/* emissive yellow dashed centerline */}
       <mesh geometry={centerlineGeo}>
         <meshBasicMaterial color="#ffea00" />
       </mesh>
-
-      {/* alternating apex rumble kerbs */}
-      <mesh geometry={innerKerbGeo} castShadow receiveShadow>
-        <meshStandardMaterial
-          vertexColors
-          roughness={0.4}
-          metalness={0.2}
-        />
-      </mesh>
-
-      {/* outer glowing neon guardrail tube */}
-      {showBarriers && (
-        <mesh geometry={neonRailGeo}>
-          <meshBasicMaterial color="#00f3ff" />
-        </mesh>
-      )}
 
       {/* corner foundation floor plates with subtle dark synthwave borders */}
       <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -278,3 +422,6 @@ const TrackPieceCurve2x2 = ({
 };
 
 export default TrackPieceCurve2x2;
+
+// preload fence prop for barrier posts
+useGLTF.preload(propSet.fenceSmall);
