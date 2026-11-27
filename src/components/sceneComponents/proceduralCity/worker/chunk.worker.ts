@@ -1,11 +1,14 @@
+import { worldConstants } from "../../../../constants/worldConstants";
 import {
   generatorState,
   syncGeneratorParams,
 } from "../../../../utils/worldGenerator";
+import { solveTrackChunk, type typeSolvedChunk } from "../../trackPieces/wfcSolver";
 
 export type typeActiveChunk = {
   chunkX: number;
   chunkZ: number;
+  solvedTrack: typeSolvedChunk;
 };
 
 export type typeSkyChunk = {
@@ -13,16 +16,64 @@ export type typeSkyChunk = {
   chunkZ: number;
 };
 
-// function will eventually hold your heavy noise math and matrix calculations
-const generateChunkGrid = (
+let cachedSeed: number | null = null;
+const solvedChunkCache = new Map<string, typeSolvedChunk>();
+
+// retrieve cached wfc solution or solve deterministically inside worker thread
+const getOrSolveTrackChunk = (
+  chunkX: number,
+  chunkZ: number,
+  seed: number,
+): typeSolvedChunk => {
+  if (cachedSeed !== seed) {
+    solvedChunkCache.clear();
+    cachedSeed = seed;
+  }
+
+  const key = `${chunkX},${chunkZ}`;
+  const existing = solvedChunkCache.get(key);
+  if (existing) return existing;
+
+  const solved = solveTrackChunk(chunkX, chunkZ, seed, worldConstants.maxChunkRadius);
+  solvedChunkCache.set(key, solved);
+  return solved;
+};
+
+// build bounded world track chunks clamped to configured map radius
+const generateActiveChunks = (
   centerX: number,
   centerZ: number,
   radius: number,
+  seed: number,
 ): typeActiveChunk[] => {
   const chunks: typeActiveChunk[] = [];
+  const maxR = worldConstants.maxChunkRadius;
   for (let x = -radius; x <= radius; x++) {
     for (let z = -radius; z <= radius; z++) {
-      // generate building matrices and grass positions right here
+      const cx = centerX + x;
+      const cz = centerZ + z;
+      if (Math.abs(cx) > maxR || Math.abs(cz) > maxR) {
+        continue;
+      }
+      chunks.push({
+        chunkX: cx,
+        chunkZ: cz,
+        solvedTrack: getOrSolveTrackChunk(cx, cz, seed),
+      });
+    }
+  }
+  return chunks;
+};
+
+// build unbounded sky grid chunks around camera center
+const generateSkyGrid = (
+  centerX: number,
+  centerZ: number,
+  radius: number,
+): typeSkyChunk[] => {
+  const chunks: typeSkyChunk[] = [];
+  for (let x = -radius; x <= radius; x++) {
+    for (let z = -radius; z <= radius; z++) {
       chunks.push({
         chunkX: centerX + x,
         chunkZ: centerZ + z,
@@ -32,26 +83,24 @@ const generateChunkGrid = (
   return chunks;
 };
 
-// listen for messages from the main React thread
+// listen for chunk generation messages from react thread
 self.onmessage = (event) => {
   const { type, centerX, centerZ, chunkRadius, seed } = event.data;
 
   if (type === "GENERATE_CHUNKS") {
-    // check if the seed from react is different than the worker's current seed
+    const activeSeed = seed !== undefined ? seed : generatorState.seed;
     if (seed !== undefined && seed !== generatorState.seed) {
-      // sync it up so the underlying fbm2D logic uses the new seed!
       syncGeneratorParams({ ...generatorState, seed });
     }
 
-    // run the heavy math
-    const activeChunks = generateChunkGrid(centerX, centerZ, chunkRadius);
-    const skyChunks = generateChunkGrid(centerX, centerZ, chunkRadius + 1);
+    const activeChunks = generateActiveChunks(centerX, centerZ, chunkRadius, activeSeed);
+    const skyChunks = generateSkyGrid(centerX, centerZ, chunkRadius + 1);
 
-    // send the finished data back to the main thread
     self.postMessage({
       type: "CHUNKS_READY",
       activeChunks,
       skyChunks,
+      centerChunk: { x: centerX, z: centerZ },
     });
   }
 };

@@ -12,6 +12,7 @@ import ProceduralClouds from "./ProceduralClouds";
 import ChunkWorker from "./worker/chunk.worker?worker";
 import { useCityStore } from "../../../stores/useCityStore";
 import ProceduralRain from "./ProceduralRain";
+import ProceduralTrackChunks from "./ProceduralTrackChunks";
 import type { typeActiveChunk, typeSkyChunk } from "./worker/chunk.worker";
 
 type typeChunkManagerProps = {
@@ -53,7 +54,7 @@ const ChunkManager = ({ targetRef }: typeChunkManagerProps) => {
         setChunkData({
           activeChunks: event.data.activeChunks,
           skyChunks: event.data.skyChunks,
-          centerChunk: currentCenter.current,
+          centerChunk: event.data.centerChunk ?? currentCenter.current,
         });
       }
     };
@@ -109,6 +110,7 @@ const ChunkManager = ({ targetRef }: typeChunkManagerProps) => {
   return (
     <group>
       <ProceduralGround activeChunks={chunkData.activeChunks} />
+      <ProceduralTrackChunks activeChunks={chunkData.activeChunks} />
       <ProceduralClouds
         centerChunk={chunkData.centerChunk}
         chunkRadius={chunkRadius}

@@ -11,3 +11,5 @@ export { default as TrackPieceOverpassBridge } from "./TrackPieceOverpassBridge"
 export { default as TrackPieceEmpty } from "./TrackPieceEmpty";
 export { default as TrackPiecePreviewer } from "./TrackPiecePreviewer";
 export * from "./trackPieceTypes";
+export * from "./trackSockets";
+export * from "./wfcSolver";
