@@ -16,7 +16,7 @@ const TrackPiecePreviewer = () => {
   const params = useTweakpane(
     { title: "🔍 Track Inspector", expanded: true },
     {
-      visible: { value: true, label: "show inspector" },
+      visible: { value: false, label: "show inspector" },
       mode: {
         value: "showroom",
         options: {

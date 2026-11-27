@@ -4,6 +4,7 @@ import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
 import { propSet } from "../../../utils/assetpaths";
 import { type typeTrackPieceProps } from "./trackPieceTypes";
+import FencePostsInstanced from "./FencePostsInstanced";
 
 // helper to build curved annular strip geometry
 const createCurvedStrip = (
@@ -375,25 +376,9 @@ const TrackPieceCurve2x2 = ({
       )}
 
       {/* vertical railing support posts */}
-      {showBarriers &&
-        railingPosts.map((post, idx) => (
-          <group
-            key={idx}
-            position={post.pos}
-            rotation={[0, post.rotY, 0]}
-            scale={[1.4, 1.0, 1.4]}
-          >
-            {fenceParts.map((part, pIdx) => (
-              <mesh
-                key={pIdx}
-                geometry={part.geometry}
-                material={part.material}
-                castShadow
-                receiveShadow
-              />
-            ))}
-          </group>
-        ))}
+      {showBarriers && (
+        <FencePostsInstanced fenceParts={fenceParts} posts={railingPosts} />
+      )}
 
       {/* solid outer and inner edge striping */}
       <mesh geometry={innerLineGeo}>
