@@ -1,6 +1,10 @@
 export const worldConstants = {
   chunkSize: 512,
   chunkRadius: 1,
+  // bounded five by five chunk world radius spanning two point five six kilometers
+  maxChunkRadius: 2,
+  // half extent of bounded world in meters along x and z axes
+  maxWorldExtent: 1280,
   groundHeight: 0.1,
   groundOffset: -0.5,
   wfc: {
