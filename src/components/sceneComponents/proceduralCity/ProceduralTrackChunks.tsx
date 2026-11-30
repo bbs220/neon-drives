@@ -238,7 +238,7 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk): typeChunkUrbanLayout => 
             x: p.localX - (width * 0.5 + 1.5),
             y: height * 0.42,
             z: p.localZ,
-            rotY: Math.PI * 0.5,
+            rotY: Math.PI,
             scale: 1.25,
           });
         }
@@ -310,13 +310,21 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk): typeChunkUrbanLayout => 
         const sideSign = rng() < 0.5 ? -1 : 1;
         const decorType: typeCuratedPropKey =
           rng() < 0.4 ? "roadsidePlant" : rng() < 0.72 ? "roadsidePosterSmall" : "busStop";
+        const decorYaw =
+          decorType === "busStop"
+            ? sideSign > 0
+              ? 0
+              : Math.PI
+            : sideSign > 0
+              ? Math.PI * 0.5
+              : -Math.PI * 0.5;
         const placed = transformLocalOffset(
           p.localX,
           p.localZ,
           p.rotStep,
           sideSign * 22.5,
           0,
-          sideSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+          decorYaw,
         );
         pushProp({ propKey: decorType, ...placed, y: sidewalkY, scale: 1 });
       }
