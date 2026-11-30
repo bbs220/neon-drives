@@ -9,6 +9,7 @@ import {
   buildRampSupportWedge,
   buildStraightDeckGeometries,
   extractFenceParts,
+  TRACK_GROUND_TOP_Y,
 } from "./trackPieceUtils";
 
 // modular jump launch ramp climbing eight meters with completely open crest
@@ -34,7 +35,7 @@ const TrackPieceRampUp = ({
     railingPosts,
     supportGeo,
   } = useMemo(() => {
-    const deck = buildStraightDeckGeometries(hypotenuse, 16, 8);
+    const deck = buildStraightDeckGeometries(hypotenuse, 16, 8, -0.05);
     const support = buildRampSupportWedge(true, rampElevation, rampLength);
     return { ...deck, supportGeo: support };
   }, [hypotenuse]);
@@ -94,7 +95,7 @@ const TrackPieceRampUp = ({
       </RigidBody>
 
       {/* ground foundation plate */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[64, 64]} />
         <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
       </mesh>

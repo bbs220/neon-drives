@@ -4,7 +4,7 @@ import { RigidBody } from "@react-three/rapier";
 import { propSet } from "../../../utils/assetpaths";
 import { type typeTrackPieceProps } from "./trackPieceTypes";
 import FencePostsInstanced from "./FencePostsInstanced";
-import { buildQuadrantGeometries, extractFenceParts } from "./trackPieceUtils";
+import { buildQuadrantGeometries, extractFenceParts, TRACK_GROUND_TOP_Y } from "./trackPieceUtils";
 
 // modular four way crossroad intersection piece
 const TrackPieceCrossroad = ({
@@ -101,7 +101,7 @@ const TrackPieceCrossroad = ({
       ))}
 
       {/* ground foundation plate */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[64, 64]} />
         <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
       </mesh>

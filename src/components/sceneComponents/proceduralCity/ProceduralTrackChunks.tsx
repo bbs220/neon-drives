@@ -280,15 +280,16 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk) => {
     roadPlacements.push(p);
     if (nearSpawn) continue;
 
+    const sidewalkY = worldConstants.groundOffset + worldConstants.groundHeight * 0.5;
     // place street furniture strictly outside outer barrier kerbs
     if (p.pieceId === "straight") {
       if (rng() < 0.65) {
         const lampLeft = transformLocalOffset(p.localX, p.localZ, p.rotStep, -20.5, -16, -Math.PI * 0.5);
-        pushProp({ propKey: "lampPost", ...lampLeft, y: 0, scale: 1 });
+        pushProp({ propKey: "lampPost", ...lampLeft, y: sidewalkY, scale: 1 });
       }
       if (rng() < 0.65) {
         const lampRight = transformLocalOffset(p.localX, p.localZ, p.rotStep, 20.5, 16, Math.PI * 0.5);
-        pushProp({ propKey: "lampPost", ...lampRight, y: 0, scale: 1 });
+        pushProp({ propKey: "lampPost", ...lampRight, y: sidewalkY, scale: 1 });
       }
       if (rng() < 0.45) {
         const sideSign = rng() < 0.5 ? -1 : 1;
@@ -302,7 +303,7 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk) => {
           0,
           sideSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
         );
-        pushProp({ propKey: decorType, ...placed, y: 0, scale: 1 });
+        pushProp({ propKey: decorType, ...placed, y: sidewalkY, scale: 1 });
       }
     } else if (p.pieceId === "tJunction") {
       if (rng() < 0.7) {
@@ -310,7 +311,7 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk) => {
         pushProp({
           propKey: rng() < 0.6 ? "lampPost" : "roadsideSignLarge",
           ...sideProp,
-          y: 0,
+          y: sidewalkY,
           scale: 1,
         });
       }
@@ -320,7 +321,7 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk) => {
         pushProp({
           propKey: rng() < 0.5 ? "blobTree" : "lampPost",
           ...cornerDecor,
-          y: 0,
+          y: sidewalkY,
           scale: 1,
         });
       }
@@ -328,8 +329,8 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk) => {
       if (rng() < 0.65) {
         const nw = transformLocalOffset(p.localX, p.localZ, p.rotStep, -22, -22, -Math.PI * 0.25);
         const se = transformLocalOffset(p.localX, p.localZ, p.rotStep, 22, 22, (Math.PI * 3) / 4);
-        pushProp({ propKey: "lampPost", ...nw, y: 0, scale: 1 });
-        pushProp({ propKey: "lampPost", ...se, y: 0, scale: 1 });
+        pushProp({ propKey: "lampPost", ...nw, y: sidewalkY, scale: 1 });
+        pushProp({ propKey: "lampPost", ...se, y: sidewalkY, scale: 1 });
       }
     }
   }
@@ -621,7 +622,7 @@ const StreamedTrackChunk = memo(
         colHalf: [1, 24, 256],
         colPos: [-257, 24, 0],
         railArgs: [0.4, 0.6, 512],
-        railPos: [-255.8, 0.3, 0],
+        railPos: [-255.8, 0.1, 0],
       });
     }
     if (chunk.chunkX === maxR) {
@@ -630,7 +631,7 @@ const StreamedTrackChunk = memo(
         colHalf: [1, 24, 256],
         colPos: [257, 24, 0],
         railArgs: [0.4, 0.6, 512],
-        railPos: [255.8, 0.3, 0],
+        railPos: [255.8, 0.1, 0],
       });
     }
     if (chunk.chunkZ === -maxR) {
@@ -639,7 +640,7 @@ const StreamedTrackChunk = memo(
         colHalf: [256, 24, 1],
         colPos: [0, 24, -257],
         railArgs: [512, 0.6, 0.4],
-        railPos: [0, 0.3, -255.8],
+        railPos: [0, 0.1, -255.8],
       });
     }
     if (chunk.chunkZ === maxR) {
@@ -648,7 +649,7 @@ const StreamedTrackChunk = memo(
         colHalf: [256, 24, 1],
         colPos: [0, 24, 257],
         railArgs: [512, 0.6, 0.4],
-        railPos: [0, 0.3, 255.8],
+        railPos: [0, 0.1, 255.8],
       });
     }
 

@@ -9,6 +9,7 @@ import {
   extractFenceParts,
   pushBevelKerbSegment,
   pushUpwardQuad,
+  TRACK_GROUND_TOP_Y,
   type typeFencePostTransform,
 } from "./trackPieceUtils";
 
@@ -134,18 +135,19 @@ const TrackPieceDeadEnd = ({
       }
     }
 
-    // fence posts spaced evenly along entry walls and turnaround perimeter
+    // fence posts spaced evenly along entry walls and turnaround perimeter at ground level
+    const postY = 0.52 + TRACK_GROUND_TOP_Y;
     const posts: typeFencePostTransform[] = [];
     for (let i = 0; i <= 3; i++) {
       const zPos = 32 - (i / 3) * (32 - seamZApex);
-      posts.push({ pos: [14.5, 0.52, zPos], rotY: Math.PI });
-      posts.push({ pos: [-14.5, 0.52, zPos], rotY: 0 });
+      posts.push({ pos: [14.5, postY, zPos], rotY: Math.PI });
+      posts.push({ pos: [-14.5, postY, zPos], rotY: 0 });
     }
     const bulbPosts = 12;
     for (let i = 1; i < bulbPosts; i++) {
       const a = aApexStart + (i / bulbPosts) * (aApexEnd - aApexStart);
       posts.push({
-        pos: [apexRadius * Math.cos(a), 0.52, bulbCenterZ + apexRadius * Math.sin(a)],
+        pos: [apexRadius * Math.cos(a), postY, bulbCenterZ + apexRadius * Math.sin(a)],
         rotY: -a,
       });
     }
@@ -214,7 +216,7 @@ const TrackPieceDeadEnd = ({
       </mesh>
 
       {/* ground foundation plate */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[64, 64]} />
         <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
       </mesh>

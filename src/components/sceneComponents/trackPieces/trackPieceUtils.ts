@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import { worldConstants } from "../../../constants/worldConstants";
+
+// resolved ground collider top elevation underneath track foundation plates
+export const TRACK_GROUND_TOP_Y =
+  worldConstants.groundOffset + worldConstants.groundHeight / 2;
 
 // renderable mesh part extracted from loaded gltf prop
 export type typeFencePart = {
@@ -58,7 +63,7 @@ export const pushUpwardQuad = (
   }
 };
 
-// append one bevel kerb tooth and its vertical back drop face
+// append one inverted bevel kerb tooth sloping from road edge down to outer elevation
 export const pushBevelKerbSegment = (
   pos: number[],
   colors: number[],
@@ -68,28 +73,30 @@ export const pushBevelKerbSegment = (
   apexOne: [number, number],
   roadOne: [number, number],
   isCyan: boolean,
+  outerY = TRACK_GROUND_TOP_Y,
 ) => {
   const col: [number, number, number] = isCyan ? [0.0, 0.95, 1.0] : [1.0, 0.0, 1.0];
   const backCol: [number, number, number] = [col[0] * 0.7, col[1] * 0.7, col[2] * 0.7];
+  const skirtBottomY = outerY - 0.04;
 
   pushUpwardQuad(
     pos,
     colors,
     indices,
-    [apexZero[0], 0.44, apexZero[1]],
-    [roadZero[0], 0.06, roadZero[1]],
-    [apexOne[0], 0.44, apexOne[1]],
-    [roadOne[0], 0.06, roadOne[1]],
+    [apexZero[0], outerY, apexZero[1]],
+    [roadZero[0], 0.055, roadZero[1]],
+    [apexOne[0], outerY, apexOne[1]],
+    [roadOne[0], 0.055, roadOne[1]],
     col,
   );
 
-  // determine drop face winding so normal faces away from road
+  // determine skirt face winding anchored underneath ground contact edge
   const backBase = pos.length / 3;
   pos.push(
-    apexZero[0], 0.44, apexZero[1],
-    apexZero[0], 0.0, apexZero[1],
-    apexOne[0], 0.44, apexOne[1],
-    apexOne[0], 0.0, apexOne[1],
+    apexZero[0], outerY, apexZero[1],
+    apexZero[0], skirtBottomY, apexZero[1],
+    apexOne[0], outerY, apexOne[1],
+    apexOne[0], skirtBottomY, apexOne[1],
   );
   for (let c = 0; c < 4; c++) {
     colors.push(...backCol);
@@ -293,15 +300,16 @@ export const buildQuadrantGeometries = (quadrants: typeQuadrantSign[]) => {
     addWallsForQuadrant(colPos, colIdx, 1.0);
 
     // fence posts spaced evenly along straight arms and rounded corner
+    const postY = 0.52 + TRACK_GROUND_TOP_Y;
     const aMid = aNS + diff * 0.5;
     posts.push(
-      { pos: [sx * 14.5, 0.52, sz * 32], rotY: sx > 0 ? Math.PI : 0 },
-      { pos: [sx * 14.5, 0.52, sz * 25], rotY: sx > 0 ? Math.PI : 0 },
-      { pos: [sx * 14.5, 0.52, sz * 18], rotY: sx > 0 ? Math.PI : 0 },
-      { pos: [cx + 3.5 * Math.cos(aMid), 0.52, cz + 3.5 * Math.sin(aMid)], rotY: -aMid },
-      { pos: [sx * 18, 0.52, sz * 14.5], rotY: sz > 0 ? -Math.PI / 2 : Math.PI / 2 },
-      { pos: [sx * 25, 0.52, sz * 14.5], rotY: sz > 0 ? -Math.PI / 2 : Math.PI / 2 },
-      { pos: [sx * 32, 0.52, sz * 14.5], rotY: sz > 0 ? -Math.PI / 2 : Math.PI / 2 },
+      { pos: [sx * 14.5, postY, sz * 32], rotY: sx > 0 ? Math.PI : 0 },
+      { pos: [sx * 14.5, postY, sz * 25], rotY: sx > 0 ? Math.PI : 0 },
+      { pos: [sx * 14.5, postY, sz * 18], rotY: sx > 0 ? Math.PI : 0 },
+      { pos: [cx + 3.5 * Math.cos(aMid), postY, cz + 3.5 * Math.sin(aMid)], rotY: -aMid },
+      { pos: [sx * 18, postY, sz * 14.5], rotY: sz > 0 ? -Math.PI / 2 : Math.PI / 2 },
+      { pos: [sx * 25, postY, sz * 14.5], rotY: sz > 0 ? -Math.PI / 2 : Math.PI / 2 },
+      { pos: [sx * 32, postY, sz * 14.5], rotY: sz > 0 ? -Math.PI / 2 : Math.PI / 2 },
     );
   }
 
@@ -325,7 +333,12 @@ export const buildQuadrantGeometries = (quadrants: typeQuadrantSign[]) => {
 };
 
 // build straight border kerbs, barrier walls, colliders, dashes, and fence posts for sloped ramps
-export const buildStraightDeckGeometries = (length: number, teeth = 16, postCount = 8) => {
+export const buildStraightDeckGeometries = (
+  length: number,
+  teeth = 16,
+  postCount = 8,
+  outerY = TRACK_GROUND_TOP_Y,
+) => {
   const halfLen = length / 2;
   const kPos: number[] = [];
   const kCol: number[] = [];
@@ -335,8 +348,8 @@ export const buildStraightDeckGeometries = (length: number, teeth = 16, postCoun
     const z0 = -halfLen + (i / teeth) * length;
     const z1 = -halfLen + ((i + 1) / teeth) * length;
     const isCyan = i % 2 === 0;
-    pushBevelKerbSegment(kPos, kCol, kIdx, [-14.5, z0], [-12.0, z0], [-14.5, z1], [-12.0, z1], isCyan);
-    pushBevelKerbSegment(kPos, kCol, kIdx, [14.5, z0], [12.0, z0], [14.5, z1], [12.0, z1], isCyan);
+    pushBevelKerbSegment(kPos, kCol, kIdx, [-14.5, z0], [-12.0, z0], [-14.5, z1], [-12.0, z1], isCyan, outerY);
+    pushBevelKerbSegment(kPos, kCol, kIdx, [14.5, z0], [12.0, z0], [14.5, z1], [12.0, z1], isCyan, outerY);
   }
 
   const makeSideWalls = (height: number) => {
@@ -365,12 +378,13 @@ export const buildStraightDeckGeometries = (length: number, teeth = 16, postCoun
     dashes.push(-halfLen + (i + 0.5) * dashStep);
   }
 
+  const postY = 0.52 + outerY;
   const posts: typeFencePostTransform[] = [];
   const postStep = length / postCount;
   for (let i = 0; i <= postCount; i++) {
     const zPos = -halfLen + i * postStep;
-    posts.push({ pos: [14.5, 0.52, zPos], rotY: Math.PI });
-    posts.push({ pos: [-14.5, 0.52, zPos], rotY: 0 });
+    posts.push({ pos: [14.5, postY, zPos], rotY: Math.PI });
+    posts.push({ pos: [-14.5, postY, zPos], rotY: 0 });
   }
 
   return {
@@ -383,11 +397,12 @@ export const buildStraightDeckGeometries = (length: number, teeth = 16, postCoun
   };
 };
 
-// build solid under ramp structural support wedge geometry
+// build solid under ramp structural support wedge geometry anchored to ground elevation
 export const buildRampSupportWedge = (isUp: boolean, elevation = 8, length = 64) => {
   const halfLen = length / 2;
   const halfWidth = 14.5;
   const highY = elevation - 0.05;
+  const baseY = TRACK_GROUND_TOP_Y;
   const lowZ = isUp ? halfLen : -halfLen;
   const highZ = isUp ? -halfLen : halfLen;
 
@@ -398,8 +413,8 @@ export const buildRampSupportWedge = (isUp: boolean, elevation = 8, length = 64)
   const addTri = (x: number, flip: boolean) => {
     const b = pos.length / 3;
     pos.push(
-      x, 0, lowZ,
-      x, 0, highZ,
+      x, baseY, lowZ,
+      x, baseY, highZ,
       x, highY, highZ,
     );
     if (flip) {
@@ -411,16 +426,19 @@ export const buildRampSupportWedge = (isUp: boolean, elevation = 8, length = 64)
   addTri(-halfWidth, !isUp);
   addTri(halfWidth, isUp);
 
-  // vertical end bulkhead at elevated end
-  pushWallQuad(
-    pos,
-    idx,
-    [-halfWidth, highZ],
-    [halfWidth, highZ],
-    highY,
-    0,
-    isUp ? -1 : 1,
+  // vertical end bulkhead at elevated end spanning from ground up to bridge slab
+  const bhBase = pos.length / 3;
+  pos.push(
+    -halfWidth, baseY, highZ,
+    -halfWidth, highY, highZ,
+    halfWidth, baseY, highZ,
+    halfWidth, highY, highZ,
   );
+  if (isUp) {
+    idx.push(bhBase, bhBase + 1, bhBase + 2, bhBase + 1, bhBase + 3, bhBase + 2);
+  } else {
+    idx.push(bhBase, bhBase + 2, bhBase + 1, bhBase + 1, bhBase + 2, bhBase + 3);
+  }
 
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));

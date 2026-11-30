@@ -6,7 +6,7 @@ export const worldConstants = {
   // half extent of bounded world in meters along x and z axes
   maxWorldExtent: 1280,
   groundHeight: 0.1,
-  groundOffset: -0.5,
+  groundOffset: -0.25,
   wfc: {
     baseTileCount: 8,
     subdivisionsPerChunk: 8,

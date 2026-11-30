@@ -5,6 +5,7 @@ import { RigidBody } from "@react-three/rapier";
 import { propSet } from "../../../utils/assetpaths";
 import { type typeTrackPieceProps } from "./trackPieceTypes";
 import FencePostsInstanced from "./FencePostsInstanced";
+import { TRACK_GROUND_TOP_Y } from "./trackPieceUtils";
 
 // helper to build curved annular strip geometry for single cell corner
 const createCornerStrip = (
@@ -132,13 +133,14 @@ const TrackPieceCorner = ({
     centerGeo.setIndex(cIndices);
     centerGeo.computeVertexNormals();
 
-    // inner apex rumble kerb with elevated beveled teeth
+    // inner apex rumble kerb sloping down from road edge to ground
     const kerb = new THREE.BufferGeometry();
     const kPos: number[] = [];
     const kColors: number[] = [];
     const kIndices: number[] = [];
     const kerbTeeth = 12;
     const kerbStep = totalAngle / kerbTeeth;
+    const skirtBottomY = TRACK_GROUND_TOP_Y - 0.04;
 
     for (let i = 0; i < kerbTeeth; i++) {
       const a0 = i * kerbStep;
@@ -149,10 +151,10 @@ const TrackPieceCorner = ({
       const b = 1.0;
 
       const baseIdx = kPos.length / 3;
-      kPos.push(32 - 17.5 * Math.cos(a0), 0.44, 32 - 17.5 * Math.sin(a0));
-      kPos.push(32 - 20.0 * Math.cos(a0), 0.06, 32 - 20.0 * Math.sin(a0));
-      kPos.push(32 - 17.5 * Math.cos(a1), 0.44, 32 - 17.5 * Math.sin(a1));
-      kPos.push(32 - 20.0 * Math.cos(a1), 0.06, 32 - 20.0 * Math.sin(a1));
+      kPos.push(32 - 17.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 32 - 17.5 * Math.sin(a0));
+      kPos.push(32 - 20.0 * Math.cos(a0), 0.055, 32 - 20.0 * Math.sin(a0));
+      kPos.push(32 - 17.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 32 - 17.5 * Math.sin(a1));
+      kPos.push(32 - 20.0 * Math.cos(a1), 0.055, 32 - 20.0 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         kColors.push(r, g, b);
@@ -162,10 +164,10 @@ const TrackPieceCorner = ({
       kIndices.push(baseIdx + 1, baseIdx + 2, baseIdx + 3);
 
       const backBaseIdx = kPos.length / 3;
-      kPos.push(32 - 17.5 * Math.cos(a0), 0.44, 32 - 17.5 * Math.sin(a0));
-      kPos.push(32 - 17.5 * Math.cos(a0), 0.0, 32 - 17.5 * Math.sin(a0));
-      kPos.push(32 - 17.5 * Math.cos(a1), 0.44, 32 - 17.5 * Math.sin(a1));
-      kPos.push(32 - 17.5 * Math.cos(a1), 0.0, 32 - 17.5 * Math.sin(a1));
+      kPos.push(32 - 17.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 32 - 17.5 * Math.sin(a0));
+      kPos.push(32 - 17.5 * Math.cos(a0), skirtBottomY, 32 - 17.5 * Math.sin(a0));
+      kPos.push(32 - 17.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 32 - 17.5 * Math.sin(a1));
+      kPos.push(32 - 17.5 * Math.cos(a1), skirtBottomY, 32 - 17.5 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         kColors.push(r * 0.7, g * 0.7, b * 0.7);
@@ -180,7 +182,7 @@ const TrackPieceCorner = ({
     kerb.setIndex(kIndices);
     kerb.computeVertexNormals();
 
-    // outer apex rumble kerb with elevated beveled teeth
+    // outer apex rumble kerb sloping down from road edge to ground
     const outKerb = new THREE.BufferGeometry();
     const okPos: number[] = [];
     const okColors: number[] = [];
@@ -195,10 +197,10 @@ const TrackPieceCorner = ({
       const b = 1.0;
 
       const baseIdx = okPos.length / 3;
-      okPos.push(32 - 46.5 * Math.cos(a0), 0.44, 32 - 46.5 * Math.sin(a0));
-      okPos.push(32 - 44.0 * Math.cos(a0), 0.06, 32 - 44.0 * Math.sin(a0));
-      okPos.push(32 - 46.5 * Math.cos(a1), 0.44, 32 - 46.5 * Math.sin(a1));
-      okPos.push(32 - 44.0 * Math.cos(a1), 0.06, 32 - 44.0 * Math.sin(a1));
+      okPos.push(32 - 46.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 32 - 46.5 * Math.sin(a0));
+      okPos.push(32 - 44.0 * Math.cos(a0), 0.055, 32 - 44.0 * Math.sin(a0));
+      okPos.push(32 - 46.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 32 - 46.5 * Math.sin(a1));
+      okPos.push(32 - 44.0 * Math.cos(a1), 0.055, 32 - 44.0 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         okColors.push(r, g, b);
@@ -208,10 +210,10 @@ const TrackPieceCorner = ({
       okIndices.push(baseIdx + 1, baseIdx + 3, baseIdx + 2);
 
       const backBaseIdx = okPos.length / 3;
-      okPos.push(32 - 46.5 * Math.cos(a0), 0.44, 32 - 46.5 * Math.sin(a0));
-      okPos.push(32 - 46.5 * Math.cos(a0), 0.0, 32 - 46.5 * Math.sin(a0));
-      okPos.push(32 - 46.5 * Math.cos(a1), 0.44, 32 - 46.5 * Math.sin(a1));
-      okPos.push(32 - 46.5 * Math.cos(a1), 0.0, 32 - 46.5 * Math.sin(a1));
+      okPos.push(32 - 46.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 32 - 46.5 * Math.sin(a0));
+      okPos.push(32 - 46.5 * Math.cos(a0), skirtBottomY, 32 - 46.5 * Math.sin(a0));
+      okPos.push(32 - 46.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 32 - 46.5 * Math.sin(a1));
+      okPos.push(32 - 46.5 * Math.cos(a1), skirtBottomY, 32 - 46.5 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         okColors.push(r * 0.7, g * 0.7, b * 0.7);
@@ -226,7 +228,8 @@ const TrackPieceCorner = ({
     outKerb.setIndex(okIndices);
     outKerb.computeVertexNormals();
 
-    // vertical support posts along both kerb borders
+    // vertical support posts along both kerb borders at ground level
+    const postY = 0.52 + TRACK_GROUND_TOP_Y;
     const posts: { pos: [number, number, number]; rotY: number }[] = [];
     const postCount = 6;
     for (let i = 0; i <= postCount; i++) {
@@ -234,11 +237,11 @@ const TrackPieceCorner = ({
       const cosA = Math.cos(a);
       const sinA = Math.sin(a);
       posts.push({
-        pos: [32 - 46.5 * cosA, 0.52, 32 - 46.5 * sinA],
+        pos: [32 - 46.5 * cosA, postY, 32 - 46.5 * sinA],
         rotY: -a,
       });
       posts.push({
-        pos: [32 - 17.5 * cosA, 0.52, 32 - 17.5 * sinA],
+        pos: [32 - 17.5 * cosA, postY, 32 - 17.5 * sinA],
         rotY: -a,
       });
     }
@@ -303,7 +306,7 @@ const TrackPieceCorner = ({
       </mesh>
 
       {/* corner foundation floor plates with dark synthwave styling */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[64, 64]} />
         <meshStandardMaterial
           color="#07070a"

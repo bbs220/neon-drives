@@ -5,6 +5,7 @@ import { RigidBody } from "@react-three/rapier";
 import { propSet } from "../../../utils/assetpaths";
 import { type typeTrackPieceProps } from "./trackPieceTypes";
 import FencePostsInstanced from "./FencePostsInstanced";
+import { TRACK_GROUND_TOP_Y } from "./trackPieceUtils";
 
 // helper to build curved annular strip geometry
 const createCurvedStrip = (
@@ -132,13 +133,14 @@ const TrackPieceCurve2x2 = ({
     centerGeo.setIndex(cIndices);
     centerGeo.computeVertexNormals();
 
-    // inner apex rumble kerb with elevated beveled teeth
+    // inner apex rumble kerb sloping down from road edge to ground
     const kerb = new THREE.BufferGeometry();
     const kPos: number[] = [];
     const kColors: number[] = [];
     const kIndices: number[] = [];
     const kerbTeeth = 32;
     const kerbStep = totalAngle / kerbTeeth;
+    const skirtBottomY = TRACK_GROUND_TOP_Y - 0.04;
 
     for (let i = 0; i < kerbTeeth; i++) {
       const a0 = i * kerbStep;
@@ -149,10 +151,10 @@ const TrackPieceCurve2x2 = ({
       const b = 1.0;
 
       const baseIdx = kPos.length / 3;
-      kPos.push(64 - 81.5 * Math.cos(a0), 0.44, 64 - 81.5 * Math.sin(a0));
-      kPos.push(64 - 84.0 * Math.cos(a0), 0.06, 64 - 84.0 * Math.sin(a0));
-      kPos.push(64 - 81.5 * Math.cos(a1), 0.44, 64 - 81.5 * Math.sin(a1));
-      kPos.push(64 - 84.0 * Math.cos(a1), 0.06, 64 - 84.0 * Math.sin(a1));
+      kPos.push(64 - 81.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 64 - 81.5 * Math.sin(a0));
+      kPos.push(64 - 84.0 * Math.cos(a0), 0.055, 64 - 84.0 * Math.sin(a0));
+      kPos.push(64 - 81.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 64 - 81.5 * Math.sin(a1));
+      kPos.push(64 - 84.0 * Math.cos(a1), 0.055, 64 - 84.0 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         kColors.push(r, g, b);
@@ -162,10 +164,10 @@ const TrackPieceCurve2x2 = ({
       kIndices.push(baseIdx + 1, baseIdx + 2, baseIdx + 3);
 
       const backBaseIdx = kPos.length / 3;
-      kPos.push(64 - 81.5 * Math.cos(a0), 0.44, 64 - 81.5 * Math.sin(a0));
-      kPos.push(64 - 81.5 * Math.cos(a0), 0.0, 64 - 81.5 * Math.sin(a0));
-      kPos.push(64 - 81.5 * Math.cos(a1), 0.44, 64 - 81.5 * Math.sin(a1));
-      kPos.push(64 - 81.5 * Math.cos(a1), 0.0, 64 - 81.5 * Math.sin(a1));
+      kPos.push(64 - 81.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 64 - 81.5 * Math.sin(a0));
+      kPos.push(64 - 81.5 * Math.cos(a0), skirtBottomY, 64 - 81.5 * Math.sin(a0));
+      kPos.push(64 - 81.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 64 - 81.5 * Math.sin(a1));
+      kPos.push(64 - 81.5 * Math.cos(a1), skirtBottomY, 64 - 81.5 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         kColors.push(r * 0.7, g * 0.7, b * 0.7);
@@ -180,7 +182,7 @@ const TrackPieceCurve2x2 = ({
     kerb.setIndex(kIndices);
     kerb.computeVertexNormals();
 
-    // outer apex rumble kerb with elevated beveled teeth
+    // outer apex rumble kerb sloping down from road edge to ground
     const outKerb = new THREE.BufferGeometry();
     const okPos: number[] = [];
     const okColors: number[] = [];
@@ -195,10 +197,10 @@ const TrackPieceCurve2x2 = ({
       const b = 1.0;
 
       const baseIdx = okPos.length / 3;
-      okPos.push(64 - 110.5 * Math.cos(a0), 0.44, 64 - 110.5 * Math.sin(a0));
-      okPos.push(64 - 108.0 * Math.cos(a0), 0.06, 64 - 108.0 * Math.sin(a0));
-      okPos.push(64 - 110.5 * Math.cos(a1), 0.44, 64 - 110.5 * Math.sin(a1));
-      okPos.push(64 - 108.0 * Math.cos(a1), 0.06, 64 - 108.0 * Math.sin(a1));
+      okPos.push(64 - 110.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 64 - 110.5 * Math.sin(a0));
+      okPos.push(64 - 108.0 * Math.cos(a0), 0.055, 64 - 108.0 * Math.sin(a0));
+      okPos.push(64 - 110.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 64 - 110.5 * Math.sin(a1));
+      okPos.push(64 - 108.0 * Math.cos(a1), 0.055, 64 - 108.0 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         okColors.push(r, g, b);
@@ -208,10 +210,10 @@ const TrackPieceCurve2x2 = ({
       okIndices.push(baseIdx + 1, baseIdx + 3, baseIdx + 2);
 
       const backBaseIdx = okPos.length / 3;
-      okPos.push(64 - 110.5 * Math.cos(a0), 0.44, 64 - 110.5 * Math.sin(a0));
-      okPos.push(64 - 110.5 * Math.cos(a0), 0.0, 64 - 110.5 * Math.sin(a0));
-      okPos.push(64 - 110.5 * Math.cos(a1), 0.44, 64 - 110.5 * Math.sin(a1));
-      okPos.push(64 - 110.5 * Math.cos(a1), 0.0, 64 - 110.5 * Math.sin(a1));
+      okPos.push(64 - 110.5 * Math.cos(a0), TRACK_GROUND_TOP_Y, 64 - 110.5 * Math.sin(a0));
+      okPos.push(64 - 110.5 * Math.cos(a0), skirtBottomY, 64 - 110.5 * Math.sin(a0));
+      okPos.push(64 - 110.5 * Math.cos(a1), TRACK_GROUND_TOP_Y, 64 - 110.5 * Math.sin(a1));
+      okPos.push(64 - 110.5 * Math.cos(a1), skirtBottomY, 64 - 110.5 * Math.sin(a1));
 
       for (let c = 0; c < 4; c++) {
         okColors.push(r * 0.7, g * 0.7, b * 0.7);
@@ -226,7 +228,8 @@ const TrackPieceCurve2x2 = ({
     outKerb.setIndex(okIndices);
     outKerb.computeVertexNormals();
 
-    // vertical support posts along both kerb borders
+    // vertical support posts along both kerb borders at ground level
+    const postY = 0.52 + TRACK_GROUND_TOP_Y;
     const posts: { pos: [number, number, number]; rotY: number }[] = [];
     const postCount = 16;
     for (let i = 0; i <= postCount; i++) {
@@ -234,11 +237,11 @@ const TrackPieceCurve2x2 = ({
       const cosA = Math.cos(a);
       const sinA = Math.sin(a);
       posts.push({
-        pos: [64 - 110.5 * cosA, 0.52, 64 - 110.5 * sinA],
+        pos: [64 - 110.5 * cosA, postY, 64 - 110.5 * sinA],
         rotY: -a,
       });
       posts.push({
-        pos: [64 - 81.5 * cosA, 0.52, 64 - 81.5 * sinA],
+        pos: [64 - 81.5 * cosA, postY, 64 - 81.5 * sinA],
         rotY: -a,
       });
     }
@@ -303,7 +306,7 @@ const TrackPieceCurve2x2 = ({
       </mesh>
 
       {/* corner foundation floor plates with subtle dark synthwave borders */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[128, 128]} />
         <meshStandardMaterial
           color="#07070a"

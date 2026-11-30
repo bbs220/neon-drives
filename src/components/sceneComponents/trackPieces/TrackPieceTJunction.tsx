@@ -9,6 +9,7 @@ import {
   buildQuadrantGeometries,
   extractFenceParts,
   pushBevelKerbSegment,
+  TRACK_GROUND_TOP_Y,
   type typeFencePostTransform,
 } from "./trackPieceUtils";
 
@@ -64,10 +65,11 @@ const TrackPieceTJunction = ({
     wkGeo.setIndex(wkIdx);
     wkGeo.computeVertexNormals();
 
-    // append west border posts
+    // append west border posts aligned with ground elevation
+    const postY = 0.52 + TRACK_GROUND_TOP_Y;
     const allPosts: typeFencePostTransform[] = [...eastCorners.posts];
     for (let i = 0; i <= 8; i++) {
-      allPosts.push({ pos: [-14.5, 0.52, -32 + i * 8], rotY: 0 });
+      allPosts.push({ pos: [-14.5, postY, -32 + i * 8], rotY: 0 });
     }
 
     const dashLength = (64 / 6) * 0.7;
@@ -150,7 +152,7 @@ const TrackPieceTJunction = ({
       ))}
 
       {/* ground foundation plate */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[64, 64]} />
         <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
       </mesh>

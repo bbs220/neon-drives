@@ -9,6 +9,7 @@ import {
   extractFenceParts,
   pushBevelKerbSegment,
   pushUpwardQuad,
+  TRACK_GROUND_TOP_Y,
   type typeFencePostTransform,
 } from "./trackPieceUtils";
 
@@ -155,15 +156,16 @@ const TrackPieceChicane = ({
       );
     }
 
-    // fence posts aligned along every second kerb tooth
+    // fence posts aligned along every second kerb tooth at ground elevation
+    const postY = 0.52 + TRACK_GROUND_TOP_Y;
     const posts: typeFencePostTransform[] = [];
     const postCount = 16;
     for (let i = 0; i <= postCount; i++) {
       const f = sampleChicaneFrame(i / postCount);
       const yaw = Math.atan2(f.rx, f.rz);
       posts.push(
-        { pos: [f.x - 14.5 * f.rx, 0.52, f.z - 14.5 * f.rz], rotY: yaw - Math.PI / 2 },
-        { pos: [f.x + 14.5 * f.rx, 0.52, f.z + 14.5 * f.rz], rotY: yaw + Math.PI / 2 },
+        { pos: [f.x - 14.5 * f.rx, postY, f.z - 14.5 * f.rz], rotY: yaw - Math.PI / 2 },
+        { pos: [f.x + 14.5 * f.rx, postY, f.z + 14.5 * f.rz], rotY: yaw + Math.PI / 2 },
       );
     }
 
@@ -216,7 +218,7 @@ const TrackPieceChicane = ({
       </mesh>
 
       {/* ground foundation plate spanning one by two block footprint */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[64, 128]} />
         <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
       </mesh>

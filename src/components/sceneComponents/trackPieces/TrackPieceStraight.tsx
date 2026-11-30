@@ -5,8 +5,9 @@ import { RigidBody } from "@react-three/rapier";
 import { propSet } from "../../../utils/assetpaths";
 import { type typeTrackPieceProps } from "./trackPieceTypes";
 import FencePostsInstanced from "./FencePostsInstanced";
+import { TRACK_GROUND_TOP_Y } from "./trackPieceUtils";
 
-// helper to build straight rumble kerb with elevated beveled teeth
+// helper to build straight rumble kerb sloping down to touch ground
 const createStraightKerb = (
   xRoad: number,
   xApex: number,
@@ -20,6 +21,7 @@ const createStraightKerb = (
   const indices: number[] = [];
   const halfLen = length / 2;
   const step = length / teeth;
+  const skirtBottomY = TRACK_GROUND_TOP_Y - 0.04;
 
   for (let i = 0; i < teeth; i++) {
     const z0 = -halfLen + i * step;
@@ -29,12 +31,12 @@ const createStraightKerb = (
     const g = isCyan ? 0.95 : 0.0;
     const b = 1.0;
 
-    // top banked bevel face
+    // top banked bevel face sloping down from road edge to ground
     const baseIdx = pos.length / 3;
-    pos.push(xApex, 0.44, z0);
-    pos.push(xRoad, 0.06, z0);
-    pos.push(xApex, 0.44, z1);
-    pos.push(xRoad, 0.06, z1);
+    pos.push(xApex, TRACK_GROUND_TOP_Y, z0);
+    pos.push(xRoad, 0.055, z0);
+    pos.push(xApex, TRACK_GROUND_TOP_Y, z1);
+    pos.push(xRoad, 0.055, z1);
 
     for (let c = 0; c < 4; c++) {
       colors.push(r, g, b);
@@ -48,12 +50,12 @@ const createStraightKerb = (
       indices.push(baseIdx + 1, baseIdx + 2, baseIdx + 3);
     }
 
-    // back vertical drop face
+    // shallow outer skirt anchored underneath ground contact edge
     const backIdx = pos.length / 3;
-    pos.push(xApex, 0.44, z0);
-    pos.push(xApex, 0.0, z0);
-    pos.push(xApex, 0.44, z1);
-    pos.push(xApex, 0.0, z1);
+    pos.push(xApex, TRACK_GROUND_TOP_Y, z0);
+    pos.push(xApex, skirtBottomY, z0);
+    pos.push(xApex, TRACK_GROUND_TOP_Y, z1);
+    pos.push(xApex, skirtBottomY, z1);
 
     for (let c = 0; c < 4; c++) {
       colors.push(r * 0.7, g * 0.7, b * 0.7);
@@ -123,17 +125,18 @@ const TrackPieceStraight = ({
     }
 
     // vertical fence posts aligned with every second kerb tooth
+    const postY = 0.52 + TRACK_GROUND_TOP_Y;
     const posts: { pos: [number, number, number]; rotY: number }[] = [];
     const postCount = 8;
     const postStep = 64 / postCount;
     for (let i = 0; i <= postCount; i++) {
       const zPos = -32 + i * postStep;
       posts.push({
-        pos: [14.5, 0.52, zPos],
+        pos: [14.5, postY, zPos],
         rotY: Math.PI,
       });
       posts.push({
-        pos: [-14.5, 0.52, zPos],
+        pos: [-14.5, postY, zPos],
         rotY: 0,
       });
     }
@@ -206,7 +209,7 @@ const TrackPieceStraight = ({
       ))}
 
       {/* ground foundation plate with subtle dark synthwave styling */}
-      <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, TRACK_GROUND_TOP_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[64, 64]} />
         <meshStandardMaterial
           color="#07070a"
