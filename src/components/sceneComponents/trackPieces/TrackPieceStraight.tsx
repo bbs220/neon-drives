@@ -75,35 +75,6 @@ const createStraightKerb = (
   return geo;
 };
 
-// helper to build straight barrier wall along left and right kerb edges
-const createStraightWalls = (height: number, length = 64) => {
-  const geo = new THREE.BufferGeometry();
-  const halfLen = length / 2;
-  const pos: number[] = [
-    // right wall facing road
-    14.5, 0.0, -halfLen,
-    14.5, height, -halfLen,
-    14.5, 0.0, halfLen,
-    14.5, height, halfLen,
-    // left wall facing road
-    -14.5, 0.0, -halfLen,
-    -14.5, height, -halfLen,
-    -14.5, 0.0, halfLen,
-    -14.5, height, halfLen,
-  ];
-  const indices: number[] = [
-    0, 2, 1,
-    1, 2, 3,
-    4, 5, 6,
-    5, 7, 6,
-  ];
-
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-};
-
 // one by one straight road piece spanning sixty four meters
 const TrackPieceStraight = ({
   position = [0, 0, 0],
@@ -135,16 +106,12 @@ const TrackPieceStraight = ({
   const {
     leftKerbGeo,
     rightKerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     dashPositions,
     dashLength,
     railingPosts,
   } = useMemo(() => {
     const leftKerb = createStraightKerb(-12.0, -14.5, false, 64, 16);
     const rightKerb = createStraightKerb(12.0, 14.5, true, 64, 16);
-    const wall = createStraightWalls(0.8, 64);
-    const collider = createStraightWalls(1.0, 64);
 
     // dashed centerline positions matching curve rhythm
     const numDashes = 6;
@@ -174,8 +141,6 @@ const TrackPieceStraight = ({
     return {
       leftKerbGeo: leftKerb,
       rightKerbGeo: rightKerb,
-      barrierGeo: wall,
-      railingColliderGeo: collider,
       dashPositions: dashes,
       dashLength: dashLen,
       railingPosts: posts,
@@ -212,35 +177,6 @@ const TrackPieceStraight = ({
           />
         </mesh>
       </RigidBody>
-
-      {/* physical railing collision wall */}
-      {showBarriers && (
-        <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-          <mesh geometry={railingColliderGeo}>
-            <meshStandardMaterial
-              color="#00f3ff"
-              transparent
-              opacity={0.08}
-              roughness={0.2}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-          </mesh>
-        </RigidBody>
-      )}
-
-      {/* lower solid crash barrier wall */}
-      {showBarriers && (
-        <mesh geometry={barrierGeo} receiveShadow castShadow>
-          <meshStandardMaterial
-            color="#1f232b"
-            roughness={0.5}
-            metalness={0.8}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      )}
 
       {/* vertical railing support posts */}
       {showBarriers && (

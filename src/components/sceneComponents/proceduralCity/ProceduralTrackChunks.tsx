@@ -734,7 +734,7 @@ const ProceduralTrackChunks = ({ activeChunks }: typeProceduralTrackChunksProps)
     { title: "🛣️ WFC Track", expanded: false },
     {
       enabled: { value: true, label: "enable track chunks" },
-      showBarriers: { value: true, label: "crash barriers" },
+      showBarriers: { value: true, label: "barrier posts" },
       showProps: { value: true, label: "city props and towers" },
     },
   );

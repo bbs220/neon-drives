@@ -26,11 +26,9 @@ const TrackPieceRampUp = ({
   const fenceGLTF = useGLTF(propSet.fenceSmall);
   const fenceParts = useMemo(() => extractFenceParts(fenceGLTF.scene), [fenceGLTF]);
 
-  // memoize sloped ramp deck kerbs, barrier walls, colliders, dashes, and support wedge
+  // memoize sloped ramp deck kerbs, dashes, posts, and support wedge
   const {
     kerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     dashPositions,
     dashLength,
     railingPosts,
@@ -44,7 +42,7 @@ const TrackPieceRampUp = ({
   return (
     // container group for jump ramp piece
     <group position={position} rotation={rotation}>
-      {/* tilted ramp driving deck with matching locked kerbs and barriers */}
+      {/* tilted ramp driving deck with matching locked kerbs */}
       <group position={[0, rampElevation / 2, 0]} rotation={[slopeAngle, 0, 0]}>
         {/* inclined asphalt ramp road with open launch crest */}
         <RigidBody type="fixed" colliders="trimesh" friction={0.9}>
@@ -58,35 +56,6 @@ const TrackPieceRampUp = ({
             <meshStandardMaterial vertexColors roughness={0.4} metalness={0.2} />
           </mesh>
         </RigidBody>
-
-        {/* side guide barriers preventing lateral falls but open at peak */}
-        {showBarriers && (
-          <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-            <mesh geometry={railingColliderGeo}>
-              <meshStandardMaterial
-                color="#00f3ff"
-                transparent
-                opacity={0.08}
-                roughness={0.2}
-                metalness={0.8}
-                side={THREE.DoubleSide}
-                depthWrite={false}
-              />
-            </mesh>
-          </RigidBody>
-        )}
-
-        {/* lower solid crash barrier wall */}
-        {showBarriers && (
-          <mesh geometry={barrierGeo} receiveShadow castShadow>
-            <meshStandardMaterial
-              color="#1f232b"
-              roughness={0.5}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        )}
 
         {/* vertical railing support posts */}
         {showBarriers && (

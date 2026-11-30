@@ -9,7 +9,6 @@ import {
   extractFenceParts,
   pushBevelKerbSegment,
   pushUpwardQuad,
-  pushWallQuad,
   type typeFencePostTransform,
 } from "./trackPieceUtils";
 
@@ -44,14 +43,12 @@ const TrackPieceChicane = ({
   const fenceGLTF = useGLTF(propSet.fenceSmall);
   const fenceParts = useMemo(() => extractFenceParts(fenceGLTF.scene), [fenceGLTF]);
 
-  // memoize swept chicane road, edge lines, centerline dashes, kerbs, walls, and fence posts
+  // memoize swept chicane road, edge lines, centerline dashes, kerbs, and fence posts
   const {
     roadGeo,
     edgeLineGeo,
     centerlineGeo,
     kerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     railingPosts,
   } = useMemo(() => {
     const roadSegments = 48;
@@ -158,40 +155,6 @@ const TrackPieceChicane = ({
       );
     }
 
-    // curved crash barriers and one meter holo colliders along outer apexes
-    const makeWalls = (height: number) => {
-      const pos: number[] = [];
-      const idx: number[] = [];
-      for (let i = 0; i < roadSegments; i++) {
-        const f0 = sampleChicaneFrame(i / roadSegments);
-        const f1 = sampleChicaneFrame((i + 1) / roadSegments);
-        const fMid = sampleChicaneFrame((i + 0.5) / roadSegments);
-        pushWallQuad(
-          pos,
-          idx,
-          [f0.x - 14.5 * f0.rx, f0.z - 14.5 * f0.rz],
-          [f1.x - 14.5 * f1.rx, f1.z - 14.5 * f1.rz],
-          height,
-          fMid.rx,
-          fMid.rz,
-        );
-        pushWallQuad(
-          pos,
-          idx,
-          [f0.x + 14.5 * f0.rx, f0.z + 14.5 * f0.rz],
-          [f1.x + 14.5 * f1.rx, f1.z + 14.5 * f1.rz],
-          height,
-          -fMid.rx,
-          -fMid.rz,
-        );
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      return g;
-    };
-
     // fence posts aligned along every second kerb tooth
     const posts: typeFencePostTransform[] = [];
     const postCount = 16;
@@ -218,8 +181,6 @@ const TrackPieceChicane = ({
       edgeLineGeo: makeGeo(linePos, lineIdx),
       centerlineGeo: makeGeo(cPos, cIdx),
       kerbGeo: makeGeo(kerbPos, kerbIdx, kerbCol),
-      barrierGeo: makeWalls(0.8),
-      railingColliderGeo: makeWalls(1.0),
       railingPosts: posts,
     };
   }, []);
@@ -238,35 +199,6 @@ const TrackPieceChicane = ({
           <meshStandardMaterial vertexColors roughness={0.4} metalness={0.2} />
         </mesh>
       </RigidBody>
-
-      {/* physical railing collision wall */}
-      {showBarriers && (
-        <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-          <mesh geometry={railingColliderGeo}>
-            <meshStandardMaterial
-              color="#00f3ff"
-              transparent
-              opacity={0.08}
-              roughness={0.2}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-          </mesh>
-        </RigidBody>
-      )}
-
-      {/* lower solid crash barrier wall */}
-      {showBarriers && (
-        <mesh geometry={barrierGeo} receiveShadow castShadow>
-          <meshStandardMaterial
-            color="#1f232b"
-            roughness={0.5}
-            metalness={0.8}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      )}
 
       {/* vertical railing support posts */}
       {showBarriers && (

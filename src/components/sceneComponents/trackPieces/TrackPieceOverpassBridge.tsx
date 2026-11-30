@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
 import { propSet } from "../../../utils/assetpaths";
@@ -22,11 +21,9 @@ const TrackPieceOverpassBridge = ({
   const fenceGLTF = useGLTF(propSet.fenceSmall);
   const fenceParts = useMemo(() => extractFenceParts(fenceGLTF.scene), [fenceGLTF]);
 
-  // memoize deck kerbs, barrier walls, colliders, dashes, and support pillar positions
+  // memoize deck kerbs, dashes, posts, and support pillar positions
   const {
     kerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     dashPositions,
     dashLength,
     railingPosts,
@@ -57,33 +54,6 @@ const TrackPieceOverpassBridge = ({
             <meshStandardMaterial vertexColors roughness={0.4} metalness={0.2} />
           </mesh>
         </RigidBody>
-
-        {showBarriers && (
-          <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-            <mesh geometry={railingColliderGeo}>
-              <meshStandardMaterial
-                color="#00f3ff"
-                transparent
-                opacity={0.08}
-                roughness={0.2}
-                metalness={0.8}
-                side={THREE.DoubleSide}
-                depthWrite={false}
-              />
-            </mesh>
-          </RigidBody>
-        )}
-
-        {showBarriers && (
-          <mesh geometry={barrierGeo} receiveShadow castShadow>
-            <meshStandardMaterial
-              color="#1f232b"
-              roughness={0.5}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        )}
 
         {showBarriers && (
           <FencePostsInstanced fenceParts={fenceParts} posts={railingPosts} />
@@ -126,33 +96,6 @@ const TrackPieceOverpassBridge = ({
             <meshStandardMaterial color="#161922" roughness={0.6} metalness={0.75} />
           </mesh>
         </RigidBody>
-
-        {showBarriers && (
-          <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-            <mesh geometry={railingColliderGeo}>
-              <meshStandardMaterial
-                color="#00f3ff"
-                transparent
-                opacity={0.08}
-                roughness={0.2}
-                metalness={0.8}
-                side={THREE.DoubleSide}
-                depthWrite={false}
-              />
-            </mesh>
-          </RigidBody>
-        )}
-
-        {showBarriers && (
-          <mesh geometry={barrierGeo} receiveShadow castShadow>
-            <meshStandardMaterial
-              color="#1f232b"
-              roughness={0.5}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        )}
 
         {showBarriers && (
           <FencePostsInstanced fenceParts={fenceParts} posts={railingPosts} />

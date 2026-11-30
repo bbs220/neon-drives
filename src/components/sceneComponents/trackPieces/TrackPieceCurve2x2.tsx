@@ -81,8 +81,6 @@ const TrackPieceCurve2x2 = ({
     centerlineGeo,
     innerKerbGeo,
     outerKerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     railingPosts,
   } = useMemo(() => {
     // asphalt driving surface
@@ -228,64 +226,6 @@ const TrackPieceCurve2x2 = ({
     outKerb.setIndex(okIndices);
     outKerb.computeVertexNormals();
 
-    // outer crash barrier wall
-    const wallGeo = new THREE.BufferGeometry();
-    const wPos: number[] = [];
-    const wIndices: number[] = [];
-    const wallSegments = 48;
-
-    const addCurvedWall = (
-      targetPos: number[],
-      targetIndices: number[],
-      radius: number,
-      height: number,
-      flipNormal: boolean,
-    ) => {
-      const offset = targetPos.length / 3;
-      for (let i = 0; i <= wallSegments; i++) {
-        const t = i / wallSegments;
-        const a = t * totalAngle;
-        const cosA = Math.cos(a);
-        const sinA = Math.sin(a);
-
-        targetPos.push(64 - radius * cosA, 0.0, 64 - radius * sinA);
-        targetPos.push(64 - radius * cosA, height, 64 - radius * sinA);
-
-        if (i < wallSegments) {
-          const v0 = offset + i * 2;
-          const v1 = offset + i * 2 + 1;
-          const v2 = offset + (i + 1) * 2;
-          const v3 = offset + (i + 1) * 2 + 1;
-          if (flipNormal) {
-            targetIndices.push(v0, v2, v1);
-            targetIndices.push(v1, v2, v3);
-          } else {
-            targetIndices.push(v0, v1, v2);
-            targetIndices.push(v1, v3, v2);
-          }
-        }
-      }
-    };
-
-    addCurvedWall(wPos, wIndices, 110.5, 0.8, false);
-    addCurvedWall(wPos, wIndices, 81.5, 0.8, true);
-
-    wallGeo.setAttribute("position", new THREE.Float32BufferAttribute(wPos, 3));
-    wallGeo.setIndex(wIndices);
-    wallGeo.computeVertexNormals();
-
-    // tall railing collider wall spanning one meter
-    const colGeo = new THREE.BufferGeometry();
-    const colPos: number[] = [];
-    const colIndices: number[] = [];
-
-    addCurvedWall(colPos, colIndices, 110.5, 1.0, false);
-    addCurvedWall(colPos, colIndices, 81.5, 1.0, true);
-
-    colGeo.setAttribute("position", new THREE.Float32BufferAttribute(colPos, 3));
-    colGeo.setIndex(colIndices);
-    colGeo.computeVertexNormals();
-
     // vertical support posts along both kerb borders
     const posts: { pos: [number, number, number]; rotY: number }[] = [];
     const postCount = 16;
@@ -310,8 +250,6 @@ const TrackPieceCurve2x2 = ({
       centerlineGeo: centerGeo,
       innerKerbGeo: kerb,
       outerKerbGeo: outKerb,
-      barrierGeo: wallGeo,
-      railingColliderGeo: colGeo,
       railingPosts: posts,
     };
   }, []);
@@ -346,35 +284,6 @@ const TrackPieceCurve2x2 = ({
         </mesh>
       </RigidBody>
 
-      {/* physical railing collision wall */}
-      {showBarriers && (
-        <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-          <mesh geometry={railingColliderGeo}>
-            <meshStandardMaterial
-              color="#00f3ff"
-              transparent
-              opacity={0.08}
-              roughness={0.2}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-          </mesh>
-        </RigidBody>
-      )}
-
-      {/* lower solid crash barrier wall */}
-      {showBarriers && (
-        <mesh geometry={barrierGeo} receiveShadow castShadow>
-          <meshStandardMaterial
-            color="#1f232b"
-            roughness={0.5}
-            metalness={0.8}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      )}
-
       {/* vertical railing support posts */}
       {showBarriers && (
         <FencePostsInstanced fenceParts={fenceParts} posts={railingPosts} />
@@ -407,6 +316,9 @@ const TrackPieceCurve2x2 = ({
 };
 
 export default TrackPieceCurve2x2;
+
+// preload fence prop for barrier posts
+useGLTF.preload(propSet.fenceSmall);
 
 // preload fence prop for barrier posts
 useGLTF.preload(propSet.fenceSmall);

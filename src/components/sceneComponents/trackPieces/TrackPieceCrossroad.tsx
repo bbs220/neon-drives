@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { RigidBody } from "@react-three/rapier";
 import { propSet } from "../../../utils/assetpaths";
@@ -17,13 +16,11 @@ const TrackPieceCrossroad = ({
   const fenceGLTF = useGLTF(propSet.fenceSmall);
   const fenceParts = useMemo(() => extractFenceParts(fenceGLTF.scene), [fenceGLTF]);
 
-  // memoize all four corner fillets, kerbs, barriers, and fence posts
+  // memoize corner fillets, kerbs, posts, and centerline dash positions
   const {
     filletRoadGeo,
     edgeLineGeo,
     kerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     posts,
     armDashes,
     dashLen,
@@ -73,35 +70,6 @@ const TrackPieceCrossroad = ({
           <meshStandardMaterial vertexColors roughness={0.4} metalness={0.2} />
         </mesh>
       </RigidBody>
-
-      {/* physical railing collision wall */}
-      {showBarriers && (
-        <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-          <mesh geometry={railingColliderGeo}>
-            <meshStandardMaterial
-              color="#00f3ff"
-              transparent
-              opacity={0.08}
-              roughness={0.2}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-          </mesh>
-        </RigidBody>
-      )}
-
-      {/* lower solid crash barrier wall */}
-      {showBarriers && (
-        <mesh geometry={barrierGeo} receiveShadow castShadow>
-          <meshStandardMaterial
-            color="#1f232b"
-            roughness={0.5}
-            metalness={0.8}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      )}
 
       {/* vertical railing support posts */}
       {showBarriers && (

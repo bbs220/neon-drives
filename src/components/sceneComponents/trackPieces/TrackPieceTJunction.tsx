@@ -9,7 +9,6 @@ import {
   buildQuadrantGeometries,
   extractFenceParts,
   pushBevelKerbSegment,
-  pushWallQuad,
   type typeFencePostTransform,
 } from "./trackPieceUtils";
 
@@ -29,8 +28,6 @@ const TrackPieceTJunction = ({
     edgeLineGeo,
     kerbGeo,
     westKerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     railingPosts,
     nsDashes,
     ewDashes,
@@ -67,23 +64,6 @@ const TrackPieceTJunction = ({
     wkGeo.setIndex(wkIdx);
     wkGeo.computeVertexNormals();
 
-    // combine east corner barriers with closed west barrier wall
-    const wPos = Array.from(eastCorners.barrierGeo.getAttribute("position").array);
-    const wIdx = Array.from(eastCorners.barrierGeo.getIndex()!.array);
-    pushWallQuad(wPos, wIdx, [-14.5, -32], [-14.5, 32], 0.8, 1, 0);
-    const combinedWall = new THREE.BufferGeometry();
-    combinedWall.setAttribute("position", new THREE.Float32BufferAttribute(wPos, 3));
-    combinedWall.setIndex(wIdx);
-    combinedWall.computeVertexNormals();
-
-    const cPos = Array.from(eastCorners.railingColliderGeo.getAttribute("position").array);
-    const cIdx = Array.from(eastCorners.railingColliderGeo.getIndex()!.array);
-    pushWallQuad(cPos, cIdx, [-14.5, -32], [-14.5, 32], 1.0, 1, 0);
-    const combinedCol = new THREE.BufferGeometry();
-    combinedCol.setAttribute("position", new THREE.Float32BufferAttribute(cPos, 3));
-    combinedCol.setIndex(cIdx);
-    combinedCol.computeVertexNormals();
-
     // append west border posts
     const allPosts: typeFencePostTransform[] = [...eastCorners.posts];
     for (let i = 0; i <= 8; i++) {
@@ -97,8 +77,6 @@ const TrackPieceTJunction = ({
       edgeLineGeo: eastCorners.edgeLineGeo,
       kerbGeo: eastCorners.kerbGeo,
       westKerbGeo: wkGeo,
-      barrierGeo: combinedWall,
-      railingColliderGeo: combinedCol,
       railingPosts: allPosts,
       nsDashes: [-26.67, -16, 16, 26.67],
       ewDashes: [16, 26.67],
@@ -136,35 +114,6 @@ const TrackPieceTJunction = ({
           <meshStandardMaterial vertexColors roughness={0.4} metalness={0.2} />
         </mesh>
       </RigidBody>
-
-      {/* physical railing collision wall */}
-      {showBarriers && (
-        <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-          <mesh geometry={railingColliderGeo}>
-            <meshStandardMaterial
-              color="#00f3ff"
-              transparent
-              opacity={0.08}
-              roughness={0.2}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-          </mesh>
-        </RigidBody>
-      )}
-
-      {/* lower solid crash barrier wall */}
-      {showBarriers && (
-        <mesh geometry={barrierGeo} receiveShadow castShadow>
-          <meshStandardMaterial
-            color="#1f232b"
-            roughness={0.5}
-            metalness={0.8}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      )}
 
       {/* vertical railing support posts */}
       {showBarriers && (

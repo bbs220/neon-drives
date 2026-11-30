@@ -9,7 +9,6 @@ import {
   extractFenceParts,
   pushBevelKerbSegment,
   pushUpwardQuad,
-  pushWallQuad,
   type typeFencePostTransform,
 } from "./trackPieceUtils";
 
@@ -23,12 +22,10 @@ const TrackPieceDeadEnd = ({
   const fenceGLTF = useGLTF(propSet.fenceSmall);
   const fenceParts = useMemo(() => extractFenceParts(fenceGLTF.scene), [fenceGLTF]);
 
-  // memoize turnaround bulb geometry, mitered kerbs, barrier wall, and centerline
+  // memoize turnaround bulb geometry, mitered kerbs, fence posts, and centerline
   const {
     edgeLineGeo,
     kerbGeo,
-    barrierGeo,
-    railingColliderGeo,
     centerTurnGeo,
     railingPosts,
     straightDashes,
@@ -110,33 +107,6 @@ const TrackPieceDeadEnd = ({
       );
     }
 
-    // wall and collider geometry surrounding straight entry and bulb
-    const makeEnclosureWall = (height: number) => {
-      const pos: number[] = [];
-      const idx: number[] = [];
-      pushWallQuad(pos, idx, [14.5, 32], [14.5, seamZApex], height, -1, 0);
-      pushWallQuad(pos, idx, [-14.5, 32], [-14.5, seamZApex], height, 1, 0);
-      for (let i = 0; i < arcSegments; i++) {
-        const a0 = aApexStart + (i / arcSegments) * (aApexEnd - aApexStart);
-        const a1 = aApexStart + ((i + 1) / arcSegments) * (aApexEnd - aApexStart);
-        const aMid = (a0 + a1) * 0.5;
-        pushWallQuad(
-          pos,
-          idx,
-          [apexRadius * Math.cos(a0), bulbCenterZ + apexRadius * Math.sin(a0)],
-          [apexRadius * Math.cos(a1), bulbCenterZ + apexRadius * Math.sin(a1)],
-          height,
-          -Math.cos(aMid),
-          -Math.sin(aMid),
-        );
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      return g;
-    };
-
     // dashed yellow turnaround guidance arc inside the bulb
     const cPos: number[] = [];
     const cCol: number[] = [];
@@ -192,8 +162,6 @@ const TrackPieceDeadEnd = ({
     return {
       edgeLineGeo: makeGeo(linePos, lineIdx),
       kerbGeo: makeGeo(kerbPos, kerbIdx, kerbCol),
-      barrierGeo: makeEnclosureWall(0.8),
-      railingColliderGeo: makeEnclosureWall(1.0),
       centerTurnGeo: makeGeo(cPos, cIdx),
       railingPosts: posts,
       straightDashes: [16, 26.67],
@@ -223,35 +191,6 @@ const TrackPieceDeadEnd = ({
           <meshStandardMaterial vertexColors roughness={0.4} metalness={0.2} />
         </mesh>
       </RigidBody>
-
-      {/* physical railing collision wall */}
-      {showBarriers && (
-        <RigidBody type="fixed" colliders="trimesh" friction={0.15} restitution={0.15}>
-          <mesh geometry={railingColliderGeo}>
-            <meshStandardMaterial
-              color="#00f3ff"
-              transparent
-              opacity={0.08}
-              roughness={0.2}
-              metalness={0.8}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-          </mesh>
-        </RigidBody>
-      )}
-
-      {/* safety barrier surrounding the terminus */}
-      {showBarriers && (
-        <mesh geometry={barrierGeo} receiveShadow castShadow>
-          <meshStandardMaterial
-            color="#1f232b"
-            roughness={0.5}
-            metalness={0.8}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      )}
 
       {/* vertical railing support posts */}
       {showBarriers && (
