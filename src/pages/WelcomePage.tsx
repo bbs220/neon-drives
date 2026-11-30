@@ -26,7 +26,10 @@ const WelcomePage = () => {
 
   return (
     // main container with deep void background and faint cyan grid, using safe padding for small screens
-    <main id="main-content" className="relative flex min-h-dvh w-screen flex-col items-center justify-center p-6 bg-tron-bg bg-[linear-gradient(rgba(0,243,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,243,255,0.03)_1px,transparent_1px)] bg-size-[40px_40px] select-none overflow-hidden">
+    <main
+      id="main-content"
+      className="relative flex min-h-dvh w-screen flex-col items-center justify-center p-6 bg-tron-bg bg-[linear-gradient(rgba(0,243,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,243,255,0.03)_1px,transparent_1px)] bg-size-[40px_40px] select-none overflow-hidden"
+    >
       {/* background ambient magenta glow scaled for responsiveness */}
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 md:h-125 md:w-125 -translate-x-1/2 -translate-y-1/2 bg-tron-magenta/10 blur-[90px] md:blur-[120px]" />
 
@@ -43,7 +46,10 @@ const WelcomePage = () => {
       </header>
 
       {/* interactive action buttons container - stacks vertically on mobile, side-by-side on desktop */}
-      <nav aria-label="Main navigation" className="relative z-10 flex flex-col items-center gap-6 sm:gap-8 md:flex-row md:gap-16 w-full max-w-xl justify-center">
+      <nav
+        aria-label="Main navigation"
+        className="relative z-10 flex flex-col items-center gap-6 sm:gap-8 md:flex-row md:gap-16 w-full max-w-xl justify-center"
+      >
         {/* DRIVE BLOCK */}
         <div className="flex flex-col items-center gap-2 md:gap-4 w-full sm:w-auto">
           <Link
@@ -106,7 +112,7 @@ const WelcomePage = () => {
         <div className="h-6 w-0.5 bg-tron-lime/70" />
         <div className="font-telemetry text-[10px] md:text-xs tracking-widest text-white hover:text-tron-yellow">
           <a
-            href="https://github.com/bbs220/project_drive"
+            href="https://github.com/bbs220/neon-drives"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Source code on GitHub (opens in a new tab)"
