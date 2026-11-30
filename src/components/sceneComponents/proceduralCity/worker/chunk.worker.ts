@@ -1,8 +1,4 @@
 import { worldConstants } from "../../../../constants/worldConstants";
-import {
-  generatorState,
-  syncGeneratorParams,
-} from "../../../../utils/worldGenerator";
 import { solveTrackChunk, type typeSolvedChunk } from "../../trackPieces/wfcSolver";
 
 export type typeActiveChunk = {
@@ -88,10 +84,7 @@ self.onmessage = (event) => {
   const { type, centerX, centerZ, chunkRadius, seed } = event.data;
 
   if (type === "GENERATE_CHUNKS") {
-    const activeSeed = seed !== undefined ? seed : generatorState.seed;
-    if (seed !== undefined && seed !== generatorState.seed) {
-      syncGeneratorParams({ ...generatorState, seed });
-    }
+    const activeSeed = seed !== undefined ? seed : 1337;
 
     const activeChunks = generateActiveChunks(centerX, centerZ, chunkRadius, activeSeed);
     const skyChunks = generateSkyGrid(centerX, centerZ, chunkRadius + 1);

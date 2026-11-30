@@ -11,15 +11,15 @@ import {
   ENTITY_ID,
   CONTROL_STATE,
 } from "../stores/useVehicleStore";
-import { generatorState } from "../utils/worldGenerator";
+import { useCityStore } from "../stores/useCityStore";
 import { useTweakpane } from "../hooks/useTweakpane";
 import { iconsBank } from "../utils/assetpaths";
 import mapFrag from "./sceneComponents/shaders/mapFrag.glsl";
 import mapVert from "./sceneComponents/shaders/mapVert.glsl";
 import screenQuadFrag from "./sceneComponents/shaders/screenQuadFrag.glsl";
 import screenQuadVert from "./sceneComponents/shaders/screenQuadVert.glsl";
-import { useCityStore } from "../stores/useCityStore";
-import { SimplexNoise } from "../utils/SimplexNoise";
+import { worldConstants } from "../constants/worldConstants";
+import { createWfcMinimapTexture } from "../utils/wfcMinimapTexture";
 import { minimapState } from "../utils/minimapState";
 
 type ProceduralMapParams = {
@@ -39,6 +39,7 @@ type ProceduralMapParams = {
 
 export const MiniMapFBO = () => {
   const citySeed = useCityStore((state) => state.seed);
+  const cityVersion = useCityStore((state) => state.version);
 
   const dummyQ = useMemo(() => new THREE.Quaternion(), []);
   const dummyE = useMemo(() => new THREE.Euler(0, 0, 0, "YXZ"), []);
@@ -56,28 +57,17 @@ export const MiniMapFBO = () => {
     );
   }, []);
 
-  // pack perm array into texture
-  const permTexture = useMemo(() => {
-    // local instance guaranteed to match the global seed
-    const localSimplex = new SimplexNoise(citySeed);
+  // rasterize bounded wfc track layout texture whenever city seed or version updates
+  const worldMapTexture = useMemo(() => {
+    void cityVersion;
+    return createWfcMinimapTexture(citySeed);
+  }, [citySeed, cityVersion]);
 
-    const data = new Uint8Array(512 * 4);
-    for (let i = 0; i < 512; i++) {
-      // map from the local instance
-      data[i * 4] = localSimplex.perm[i];
-      data[i * 4 + 1] = 0;
-      data[i * 4 + 2] = 0;
-      data[i * 4 + 3] = 255;
-    }
-    const tex = new THREE.DataTexture(data, 512, 1, THREE.RGBAFormat);
-
-    // prevent WebGL from blurring the exact array values
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
-    tex.needsUpdate = true;
-    return tex;
-    // re-run whenever the seed changes
-  }, [citySeed]);
+  useEffect(() => {
+    return () => {
+      worldMapTexture.dispose();
+    };
+  }, [worldMapTexture]);
 
   const params: ProceduralMapParams = useTweakpane(
     { title: "🗺️ Minimap", expanded: false },
@@ -111,12 +101,8 @@ export const MiniMapFBO = () => {
       uLookAhead: { value: 0.0 },
       uActiveYaw: { value: 0.0 },
       uEdgeIconScale: { value: 0.65 },
-      uPermTexture: { value: permTexture },
-      uMacroFreq: { value: generatorState.macroFrequency },
-      uUrbanFreq: { value: generatorState.urbanFrequency },
-      uUrbanSprawl: { value: generatorState.urbanSprawl },
-      uBlockSize: { value: generatorState.blockSize },
-      uRoadWidth: { value: generatorState.roadWidth },
+      uWorldMapTex: { value: worldMapTexture },
+      uWorldExtent: { value: worldConstants.maxWorldExtent },
       uIconTexture: { value: icons.playerRadar },
       uPlayerTex: { value: icons.playerRadar },
       uCarTex: { value: icons.carRadar },
@@ -138,7 +124,7 @@ export const MiniMapFBO = () => {
       uHeliYaw: { value: 0.0 },
       uActiveEntity: { value: 0 },
     }),
-    [icons, permTexture],
+    [icons, worldMapTexture],
   );
 
   const offscreenScene = useMemo(() => new THREE.Scene(), []);
