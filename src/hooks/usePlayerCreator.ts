@@ -13,6 +13,8 @@ import respawnVehicle from "../utils/respawnVehicle";
 import { unwrapParam } from "../utils/unwrapParam";
 import type { KinematicCharacterController } from "@dimforge/rapier3d-compat";
 import { respawnValues } from "../constants/vehicleConstants";
+import { useCityStore } from "../stores/useCityStore";
+import { getSpawnPose } from "../utils/deadEndSpawns";
 
 type typePlayerTuning = {
   walkSpeed: number;
@@ -48,6 +50,7 @@ export const usePlayerCreator = (
 
   // locally track if we were in a vehicle last frame to handle safe dismount teleportation
   const wasMounted = useRef(false);
+  const prevCityVersionRef = useRef(useCityStore.getState().version);
 
   useEffect(() => {
     const controller = world.createCharacterController(0.1);
@@ -66,10 +69,37 @@ export const usePlayerCreator = (
     if (!playerRef.current || !controlsRef.current || !controllerRef.current)
       return;
 
-    // fetch the active ecs object and telemetry dictionary from the global store
-    const { active, telemetry } = useVehicleStore.getState();
     const playerBody = playerRef.current;
     const controller = controllerRef.current;
+
+    const currentCityVersion = useCityStore.getState().version;
+    if (currentCityVersion !== prevCityVersionRef.current) {
+      prevCityVersionRef.current = currentCityVersion;
+      wasMounted.current = false;
+      verticalVelocity.current = 0;
+
+      const playerSpawn = getSpawnPose("player", "drive");
+      currentPosition.set(
+        playerSpawn.position[0],
+        playerSpawn.position[1],
+        playerSpawn.position[2],
+      );
+      playerBody.setNextKinematicTranslation(currentPosition);
+      playerBody.setNextKinematicRotation({ x: 0, y: 0, z: 0, w: 1 });
+      if (visualRef.current) {
+        visualRef.current.rotation.set(0, playerSpawn.rotation[1], 0);
+      }
+      useVehicleStore.getState().updateTelemetry(ENTITY_ID.PLAYER_1, {
+        position: playerSpawn.position,
+        rotation: [0, 0, 0, 1],
+        speed: 0,
+        isGrounded: false,
+      });
+      return;
+    }
+
+    // fetch the active ecs object and telemetry dictionary from the global store
+    const { active, telemetry } = useVehicleStore.getState();
 
     // phase 1 mounted we are driving a vehicle
     if (active.control !== CONTROL_STATE.PLAYER) {

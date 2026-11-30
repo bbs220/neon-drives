@@ -9,11 +9,10 @@ import {
   RoundCuboidCollider,
 } from "@react-three/rapier";
 import { modelsSeperatedBank } from "../../utils/assetpaths";
-import {
-  vehicleHelicopter01Constants,
-  respawnValues,
-} from "../../constants/vehicleConstants";
+import { vehicleHelicopter01Constants } from "../../constants/vehicleConstants";
 import { unwrapParam } from "../../utils/unwrapParam";
+import { getSpawnPose } from "../../utils/deadEndSpawns";
+import { useCitySpawnReset } from "../../hooks/useCitySpawnReset";
 import { useAllVehicleInput } from "../../hooks/useAllVehicleInput";
 import { useVehicleHelicopterCreator } from "../../hooks/useVehicleHelicopterCreator";
 import type { VehicleProps } from "../../stores/useVehicleStore";
@@ -56,12 +55,13 @@ type typeTailRotorGLTF = GLTF & {
 // main vehicle component updated with custom six point spherical physics
 const VehicleHelicopter01 = forwardRef<THREE.Group, VehicleProps>(
   ({ spawnMode }, ref) => {
-    const initialSpawn = respawnValues[spawnMode].helicopter01;
+    const initialSpawn = getSpawnPose("helicopter01", spawnMode);
 
     const visualRef = useRef<THREE.Group>(null);
 
     // strict reference to the physics body so the hook can manipulate it
     const chassisRef = useRef<RapierRigidBody>(null);
+    useCitySpawnReset(chassisRef, "helicopter01", spawnMode);
 
     // refs for targeting rotor assemblies for purely visual animations
     const mainRotorRef = useRef<THREE.Group>(null);

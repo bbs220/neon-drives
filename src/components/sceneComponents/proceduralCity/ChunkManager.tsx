@@ -2,16 +2,13 @@ import { useState, useRef, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import ProceduralGround from "./ProceduralGround";
-import {
-  generatorState,
-  syncGeneratorParams,
-} from "../../../utils/worldGenerator";
 import { worldConstants } from "../../../constants/worldConstants";
 import ProceduralStars from "./ProceduralStars";
 import ProceduralClouds from "./ProceduralClouds";
 import ChunkWorker from "./worker/chunk.worker?worker";
 import { useCityStore } from "../../../stores/useCityStore";
 import ProceduralRain from "./ProceduralRain";
+import ProceduralTrackChunks from "./ProceduralTrackChunks";
 import type { typeActiveChunk, typeSkyChunk } from "./worker/chunk.worker";
 
 type typeChunkManagerProps = {
@@ -19,16 +16,10 @@ type typeChunkManagerProps = {
 };
 
 const ChunkManager = ({ targetRef }: typeChunkManagerProps) => {
-  // grab the seed and version alongside the chunkRadius!
+  // grab the seed and version alongside the chunkRadius
   const chunkRadius = useCityStore((state) => state.chunkRadius);
   const seed = useCityStore((state) => state.seed);
   const version = useCityStore((state) => state.version);
-
-  useEffect(() => {
-    if (seed !== generatorState.seed) {
-      syncGeneratorParams({ ...generatorState, seed });
-    }
-  }, [seed]);
 
   const dummyPosition = useRef(new THREE.Vector3());
   const currentCenter = useRef({ x: 0, z: 0 });
@@ -53,7 +44,7 @@ const ChunkManager = ({ targetRef }: typeChunkManagerProps) => {
         setChunkData({
           activeChunks: event.data.activeChunks,
           skyChunks: event.data.skyChunks,
-          centerChunk: currentCenter.current,
+          centerChunk: event.data.centerChunk ?? currentCenter.current,
         });
       }
     };
@@ -109,6 +100,7 @@ const ChunkManager = ({ targetRef }: typeChunkManagerProps) => {
   return (
     <group>
       <ProceduralGround activeChunks={chunkData.activeChunks} />
+      <ProceduralTrackChunks activeChunks={chunkData.activeChunks} />
       <ProceduralClouds
         centerChunk={chunkData.centerChunk}
         chunkRadius={chunkRadius}

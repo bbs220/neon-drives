@@ -2,8 +2,13 @@ varying vec3 vWorldPosition;
 #include <fog_pars_vertex>
 
 void main() {
+  vec4 localPosition = vec4(position, 1.0);
+  #ifdef USE_INSTANCING
+    localPosition = instanceMatrix * localPosition;
+  #endif
+
   // calculate absolute world position
-  vec4 worldPos = modelMatrix * vec4(position,1.0);
+  vec4 worldPos = modelMatrix * localPosition;
   vWorldPosition = worldPos.xyz;
 
   // calculate model-view position strictly into a variable named 'mvPosition'

@@ -6,6 +6,7 @@ import { useUIStore } from "../stores/useUIStore";
 import RadioHUD from "./RadioHUD";
 import { useUISounds } from "../hooks/useUISounds";
 import { useCityStore } from "../stores/useCityStore";
+import { worldConstants } from "../constants/worldConstants";
 
 const PauseUI = () => {
   const isPaused = useUIStore((state) => state.isPaused);
@@ -100,6 +101,14 @@ const PauseUI = () => {
   } = useUIStore();
 
   const { chunkRadius, setChunkRadius } = useCityStore();
+
+  // map bounded chunk radius integers to readable quality labels
+  const renderDistanceLabels: Record<number, string> = {
+    0: "LOW",
+    1: "MEDIUM",
+    2: "HIGH",
+  };
+  const renderDistanceLabel = renderDistanceLabels[chunkRadius] ?? "MEDIUM";
 
   const handleSliderChange = (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -495,17 +504,38 @@ const PauseUI = () => {
                     <div className="flex flex-col gap-2">
                       <div className="flex justify-between text-xs tracking-wider uppercase">
                         <span>Render Distance</span>
-                        <span className="text-white">{chunkRadius}</span>
+                        <span className="text-white">{renderDistanceLabel}</span>
                       </div>
                       <input
                         type="range"
                         min="0"
-                        max="8"
+                        max={worldConstants.maxChunkRadius}
+                        step="1"
                         value={chunkRadius}
                         aria-label="Render distance"
+                        aria-valuetext={renderDistanceLabel}
                         onChange={(e) => handleSliderChange(e, setChunkRadius)}
                         className="h-0.5 w-full cursor-pointer appearance-none bg-tron-cyan/20 outline-none focus-visible:ring-1 focus-visible:ring-tron-cyan [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-1.5 [&::-webkit-slider-thumb]:bg-tron-cyan [&::-webkit-slider-thumb]:shadow-[0_0_10px_#00f3ff] hover:[&::-webkit-slider-thumb]:w-2 hover:[&::-webkit-slider-thumb]:bg-white transition-all"
                       />
+                      <div className="flex justify-between text-[10px] tracking-widest uppercase">
+                        {([0, 1, 2] as const).map((level) => (
+                          <button
+                            key={level}
+                            type="button"
+                            onClick={() => {
+                              playClick();
+                              setChunkRadius(level);
+                            }}
+                            className={`cursor-pointer transition-colors ${
+                              chunkRadius === level
+                                ? "text-white font-bold"
+                                : "text-tron-cyan/50 hover:text-tron-cyan"
+                            }`}
+                          >
+                            {renderDistanceLabels[level]}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between pr-3 mt-2 text-xs tracking-wider">

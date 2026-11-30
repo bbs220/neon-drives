@@ -8,7 +8,7 @@ import {
   CONTROL_STATE,
   ENTITY_ID,
 } from "../stores/useVehicleStore";
-import respawnVehicle from "../utils/respawnVehicle";
+import respawnVehicle, { clampVelocityAtWorldBounds } from "../utils/respawnVehicle";
 import { unwrapParam } from "../utils/unwrapParam";
 import { respawnValues } from "../constants/vehicleConstants";
 
@@ -312,6 +312,9 @@ export const useVehiclePlaneCreator = (
       if (pos.y > altitudeLimitVal && moveVelocity.y > 0) {
         moveVelocity.y = 0;
       }
+
+      // prevent flying past bounded world horizontal limits
+      clampVelocityAtWorldBounds(pos, moveVelocity);
 
       // directly set velocity bypassing rapier gravity completely
       chassis.setLinvel(moveVelocity, true);

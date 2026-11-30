@@ -1,10 +1,10 @@
-# 🏎️ Project Drive: Multi-Vehicle Physics & Cyberpunk Sandbox
+# 🏎️ Neon Drives — Procedural City & Multi-Vehicle Sandbox
 
 ## 📋 1. Project Overview
 
-* **Concept:** High-performance, web-based 3D multi-vehicle sandbox inspired by modern vehicle simulations and Tron/cyberpunk aesthetics.
-* **Core Experience:** Seamless real-time switching between on-foot character exploration and distinct physics-driven vehicles (Sports Car, Aerobatic Plane, Tactical Helicopter) across an expandable neon proving ground.
-* **Architecture:** Built on React 19, React Three Fiber (Three.js), Rapier 3D physics (WASM), and Zustand state management, achieving a locked 60–120 FPS with zero runtime garbage collection pressure.
+* **Concept:** Web-based 3D cyberpunk driving, flight, and procedural city sandbox inspired by Tron aesthetics (`neon-drives.vercel.app`).
+* **Core Experience:** Seamless real-time switching (`F`) between an on-foot operative and 6 physics-driven vehicles (**4 Sports Cars**, **Aerobatic Plane**, **Tactical Helicopter**) inside a deterministic **2.56km × 2.56km** (`5 × 5` chunk) procedural track and city island, paired with an interactive **3D Garage Showroom** (`/garage`).
+* **Architecture:** Built on React 19, TypeScript, React Three Fiber (`@react-three/fiber`), `@react-three/rapier` (WASM physics), Zustand state management, and Web Worker Wave Function Collapse (`chunk.worker.ts`) in a monolithic bundle to preserve the WebGL context across navigation.
 
 ---
 
@@ -12,45 +12,50 @@
 
 | Domain | Technology | Implementation Highlights |
 | :--- | :--- | :--- |
-| **Core & Routing** | React 19, TypeScript, React Router 7, Vite | Monolithic static architecture preventing WebGL context recreation and Suspense unmount churn. |
-| **3D & Rendering** | Three.js, `@react-three/fiber`, `@react-three/drei` | Single WebGL context, instanced meshes, custom camera rig with dynamic FOV warp. |
-| **Physics Engine** | `@react-three/rapier` | Deterministic WASM physics stepping synchronized with the simulation pause lifecycle (`paused={isPaused}`). |
-| **Shaders** | `vite-plugin-glsl`, GLSL | Custom shaders for neon cyber-grid terrain, analytical SDF screen-quad minimap masking, and vehicle trails. |
-| **State Management** | `zustand` | Non-persistent, isolated telemetry and UI stores. High-frequency physics updates decoupled from React render loops. |
-| **Minimap System** | Offscreen FBO (`WebGLRenderTarget`) | Single-context GPU offscreen rendering with viewport scissor blit, heading tracking, and GSAP expansion (`M` key). |
-| **Input & Focus Gate** | Native DOM + Hardware Pointer Lock | Strict focus gating: vehicle inputs strictly require active pointer lock; auto-flushes on blur/unlock. |
-| **Audio & Ambiance** | `use-sound`, Howler.js | Multi-station synthwave radio HUD (`RadioHUD`), mechanical UI clicks, and throttled slider feedback. |
-| **UI & Styling** | Tailwind CSS v4, Lucide React, GSAP | Tron-style telemetry HUD, pause navigation menu, and telemetry-styled Play button. |
+| **Core & Routing** | React 19, TypeScript, React Router 7, Vite 8 | Monolithic build (`/` welcome menu, `/drive` sandbox, `/garage` showroom, `/copyright` notice) preventing WebGL context churn. |
+| **3D & Rendering** | Three.js, `@react-three/fiber`, `@react-three/drei`, `@react-three/postprocessing` | Single WebGL context, chunk-level `<instancedMesh>` batching for plazas/fence posts/towers/props, camera rig with dynamic FOV warp, and active-only HDRI loading (`BackgroundLight`). |
+| **Procedural World** | Custom WFC Solver + Web Worker (`chunk.worker.ts`) | Macro-graph spine + AC-3 / Shannon-entropy solver across a bounded `5 × 5` world (`[-1280m, +1280m]`) solved off-thread with seed-scoped chunk caching. |
+| **Physics Engine** | `@react-three/rapier` (`@dimforge/rapier3d-compat`) | Fixed trimesh/cuboid track & building colliders, `48m` perimeter world-edge walls, and simulation pause syncing (`<Physics paused={isPaused}>`). |
+| **Shaders** | `vite-plugin-glsl`, GLSL | Custom shaders for offscreen FBO minimap rendering, analytical SDF rounded-corner screen-quad blitting, speed lines, engine trails, volumetric/point stars, and rain. |
+| **State Management** | `zustand` | Isolated stores for app lifecycle, seeded city streaming (`useCityStore`), UI/audio settings (`useUIStore`), garage mods (`useCustomizationStore`), and high-frequency telemetry (`useVehicleStore`). |
+| **Minimap System** | Offscreen FBO (`WebGLRenderTarget`) + `DataTexture` | Single-context GPU radar rasterizing all `5 × 5` WFC track chunks into a `640 × 640` world map (`wfcMinimapTexture.ts`) with GSAP map expansion (`M`). |
+| **Input & Focus Gate** | Native DOM + Pointer Lock | Vehicle controls require active `document.pointerLockElement`; unlocking immediately zeroes controls cleanly. |
+| **Audio & UI** | `use-sound`, Howler.js, Tailwind CSS v4, Lucide React, GSAP | Synthwave multi-station `RadioHUD`, mechanical UI SFX (`useUISounds`), telemetry HUD, pause menu (`PauseUI`), and dev-only Tweakpane inspector panels. |
 
 ---
 
 ## ⚙️ 3. Core Mechanics & Architecture
 
-### 3.1 Multi-Vehicle Physics Simulation
-* **Sports Car**: Raycast vehicle physics with drift dynamics, slip-angle evaluation, tire glow effects, and nitrous boost lag.
-* **Aerobatic Plane**: Aerodynamic flight model featuring pitch, yaw, and roll banking with timestep-aware angular velocity headroom clamping to prevent dive jitter.
-* **Tactical Helicopter**: VTOL flight dynamics with independent collective lift, dual-rotor physics, and throttled telemetry for artificial horizon and altimeter tapes.
-* **On-Foot Operative**: Capsule collider character with sprint, jump, and vehicle mounting/unmounting (`F` key).
+### 3.1 Bounded WFC Procedural City & Track Pipeline
+* **2.56km × 2.56km World Limits:** Configured in `worldConstants.ts` (`chunkSize: 512m`, `maxChunkRadius: 2` → `5 × 5` chunks spanning `[-1280m, +1280m]`). Outer world edges seal cleanly to `"EMPTY"` with `48m` physical perimeter barriers, horizontal velocity dome clamping for aircraft, and bounded/void-safe respawn clamping (`respawnVehicle.ts`).
+* **11 Modular Track Pieces (`64m` Grid):** `empty`, `straight`, `corner`, `tJunction`, `crossroad`, `deadEnd`, `rampUp`, `rampDown`, `overpassBridge`, `2×2` sweeping `curve2x2`, and `1×2` `chicane`.
+* **Instanced Urban Props & Plazas:** `ProceduralTrackChunks.tsx` batches `empty` plazas, procedural cyberpunk towers, and grounded `propSet` models (`shrine`, `lampPost`, `busStop`, foliage, signs) cleanly outside kerb corridors and spawn pads (`(0, 0)` origin kept clear), with an invisible `ProceduralGround` safety collider underneath (`Y = -0.45m`).
+* **Bounded Render Distance:** `PauseUI` exposes `LOW` (`0` → `1×1`), `MEDIUM` (`1` → `3×3`), and `HIGH` (`2` → `5×5`) streaming presets alongside the active `WORLD SEED` readout.
 
-### 3.2 Single-Context FBO Minimap
-* **Zero Multi-Context Overhead**: Replaced dual-canvas WebGL setup with an offscreen `THREE.WebGLRenderTarget` rendered within the primary canvas at `renderPriority={2}`.
-* **Hardware Presentation**: Blitted via an analytical 16px SDF rounded corner screen-quad shader (`screenQuadFrag.glsl`) with dynamic viewport tracking during window resizes and GSAP expansions.
-* **Real-Time Tracking**: Features heading-aligned rotation, edge-clamped entity markers (Player, Car, Plane, Heli), and active distance telemetry.
+### 3.2 Multi-Vehicle Physics Simulation
+* **4 Sports Cars (`car01`–`car04`):** Raycast vehicle suspension, drift/slip-angle handling, glowing tires, and boost trails.
+* **Aerobatic Plane (`plane01`):** Pitch, roll, yaw banking aerodynamics with ceiling and horizontal world-bound clamping.
+* **Tactical Helicopter (`helicopter01`):** VTOL collective lift, dual-rotor physics, strafe/yaw smoothing, and flight telemetry.
+* **On-Foot Operative (`player`):** Capsule collider movement with walk/sprint, jump, and proximity vehicle mounting (`F`).
 
-### 3.3 Simulation Pause & Strict Focus Gate
-* **Deterministic Pause Lifecycle**: Hitting `ESC` or toggling the menu freezes Rapier physics stepping (`<Physics paused={isPaused}>`), halts camera lerping, and flushes all active inputs.
-* **Strict Focus Gate**: Vehicle inputs in `useAllVehicleInput.ts` require active `document.pointerLockElement`. Unlocking pointer lock immediately zeroes inputs to prevent ghost driving.
-* **HUD Play Button**: A telemetry-styled Play button handles Chromium's 1200ms pointer lock cooldown and guides cursor acquisition.
+### 3.3 Garage Showroom & Live Customization (`/garage`)
+* **Interactive Inspection:** Orbit camera (`GarageCanvas`) with per-vehicle zoom framing and directional showroom lighting (`GarageLights`).
+* **Material & Trail Editing:** Customize **color**, **metalness**, **roughness**, **emission**, and **trail color** across vehicle material zones (`base`, `neon`, `chrome`, `interior`, `rubber`, `glass`) via `CustomizationUI` and `ColorPickerSlab`.
 
-### 3.4 High-Performance Telemetry Engine
-* **0 React Re-Renders**: High-frequency physics telemetry (speed, altitude, pitch, roll, yaw) bypasses React state diffing using direct `requestAnimationFrame` loops and DOM text node mutations.
-* **Zero Per-Frame Allocations**: Physics creator hooks and camera rigs reuse module-level static vectors and quaternions to eliminate garbage collection hitching.
+### 3.4 Single-Context FBO WFC Minimap
+* **Synced WFC Radar Texture:** `createWfcMinimapTexture` rasterizes all `25` bounded chunks (`640 × 640`, `4m/px`) once per seed/regeneration, highlighting drivable roads in cyan, elevated ramps/overpasses in amber, plaza borders, and the outer island perimeter.
+* **Zero Multi-Context Overhead:** Rendered offscreen at `renderPriority={2}` inside the main WebGL canvas and blitted via `screenQuadFrag.glsl` with heading-aligned rotation and edge-clamped entity markers (`Player`, `Car 1–4`, `Plane`, `Heli`).
+
+### 3.5 Telemetry Engine, Pause Lifecycle & Dev Controls
+* **0-Allocation Telemetry Loop:** Physics hooks reuse module-level Three.js vectors/quaternions and push HUD readouts directly via DOM text nodes without triggering React re-renders.
+* **Strict Pause & Pointer Lock Gate:** Pressing `Escape` freezes Rapier physics stepping and flushes inputs; clicking `[ PLAY ]` handles browser pointer-lock acquisition cleanly.
+* **Dev-Only Tweakpane:** `useTweakpane` mounts live tuning panels strictly when `import.meta.env.DEV` is true and strips them automatically in production builds.
 
 ---
 
 ## 🎮 4. Controls Quick Reference
 
-| Action | Ground / Vehicle | Aerial (Plane / Heli) |
+| Action | Ground / Car | Plane / Helicopter |
 | :--- | :--- | :--- |
 | **Throttle / Pitch** | `W` / `S` (or Arrow Up/Down) | `W` (Pitch Down) / `S` (Pitch Up) |
 | **Steer / Roll** | `A` / `D` (or Arrow Left/Right) | `A` (Roll Left) / `D` (Roll Right) |
@@ -60,7 +65,7 @@
 | **Mount / Unmount** | `F` | `F` |
 | **Respawn Vehicle** | `R` | `R` |
 | **Toggle Radar Map** | `M` (Expand / Minimize) | `M` (Expand / Minimize) |
-| **Pause / Resume** | `Escape` | `Escape` |
+| **Pause / Settings** | `Escape` | `Escape` |
 
 ---
 
@@ -76,7 +81,7 @@ npm run dev
 # Run strict ESLint checks
 npm run lint
 
-# Production typecheck & build
+# Production TypeScript check & Vite build
 npm run build
 
 # Preview production build locally

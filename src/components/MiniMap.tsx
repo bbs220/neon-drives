@@ -11,15 +11,15 @@ import {
   ENTITY_ID,
   CONTROL_STATE,
 } from "../stores/useVehicleStore";
-import { generatorState } from "../utils/worldGenerator";
+import { useCityStore } from "../stores/useCityStore";
 import { useTweakpane } from "../hooks/useTweakpane";
 import { iconsBank } from "../utils/assetpaths";
 import mapFrag from "./sceneComponents/shaders/mapFrag.glsl";
 import mapVert from "./sceneComponents/shaders/mapVert.glsl";
 import screenQuadFrag from "./sceneComponents/shaders/screenQuadFrag.glsl";
 import screenQuadVert from "./sceneComponents/shaders/screenQuadVert.glsl";
-import { useCityStore } from "../stores/useCityStore";
-import { SimplexNoise } from "../utils/SimplexNoise";
+import { worldConstants } from "../constants/worldConstants";
+import { createWfcMinimapTexture } from "../utils/wfcMinimapTexture";
 import { minimapState } from "../utils/minimapState";
 
 type ProceduralMapParams = {
@@ -39,12 +39,17 @@ type ProceduralMapParams = {
 
 export const MiniMapFBO = () => {
   const citySeed = useCityStore((state) => state.seed);
+  const cityVersion = useCityStore((state) => state.version);
 
   const dummyQ = useMemo(() => new THREE.Quaternion(), []);
   const dummyE = useMemo(() => new THREE.Euler(0, 0, 0, "YXZ"), []);
 
   const mapMaterialRef = useRef<THREE.ShaderMaterial>(null);
   const screenMaterialRef = useRef<THREE.ShaderMaterial>(null);
+  const expandBlendRef = useRef(0);
+  const miniZoomRef = useRef(680);
+  const miniPitchRef = useRef(0);
+  const miniLookAheadRef = useRef(0);
 
   const icons = useMemo(() => {
     const loader = new THREE.TextureLoader();
@@ -56,34 +61,23 @@ export const MiniMapFBO = () => {
     );
   }, []);
 
-  // pack perm array into texture
-  const permTexture = useMemo(() => {
-    // local instance guaranteed to match the global seed
-    const localSimplex = new SimplexNoise(citySeed);
+  // rasterize bounded wfc track layout texture whenever city seed or version updates
+  const worldMapTexture = useMemo(() => {
+    void cityVersion;
+    return createWfcMinimapTexture(citySeed);
+  }, [citySeed, cityVersion]);
 
-    const data = new Uint8Array(512 * 4);
-    for (let i = 0; i < 512; i++) {
-      // map from the local instance
-      data[i * 4] = localSimplex.perm[i];
-      data[i * 4 + 1] = 0;
-      data[i * 4 + 2] = 0;
-      data[i * 4 + 3] = 255;
-    }
-    const tex = new THREE.DataTexture(data, 512, 1, THREE.RGBAFormat);
-
-    // prevent WebGL from blurring the exact array values
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
-    tex.needsUpdate = true;
-    return tex;
-    // re-run whenever the seed changes
-  }, [citySeed]);
+  useEffect(() => {
+    return () => {
+      worldMapTexture.dispose();
+    };
+  }, [worldMapTexture]);
 
   const params: ProceduralMapParams = useTweakpane(
     { title: "🗺️ Minimap", expanded: false },
     {
       miniMapZoom: { value: 680, min: 50, max: 5000, label: "walk zoom" },
-      fullMapZoom: { value: 2200, min: 50, max: 10000, label: "full map zoom" },
+      fullMapZoom: { value: 2640, min: 50, max: 10000, label: "full map zoom" },
       zoomLerpSpeed: { value: 0.1, min: 0.01, max: 1, label: "zoom speed" },
       speedZoomMult: { value: 8.0, min: 1, max: 50, label: "speed mult" },
       carMinZoom: { value: 680, min: 50, max: 5000, label: "car min z" },
@@ -105,18 +99,16 @@ export const MiniMapFBO = () => {
     () => ({
       uResolution: { value: new THREE.Vector2(0, 0) },
       uPlayerPos: { value: new THREE.Vector2(0, 0) },
+      uMapCenter: { value: new THREE.Vector2(0, 0) },
       uAspect: { value: 1.0 },
       uMapZoom: { value: 4000.0 },
       uPitch: { value: 0.0 },
       uLookAhead: { value: 0.0 },
       uActiveYaw: { value: 0.0 },
+      uMapYaw: { value: 0.0 },
       uEdgeIconScale: { value: 0.65 },
-      uPermTexture: { value: permTexture },
-      uMacroFreq: { value: generatorState.macroFrequency },
-      uUrbanFreq: { value: generatorState.urbanFrequency },
-      uUrbanSprawl: { value: generatorState.urbanSprawl },
-      uBlockSize: { value: generatorState.blockSize },
-      uRoadWidth: { value: generatorState.roadWidth },
+      uWorldMapTex: { value: worldMapTexture },
+      uWorldExtent: { value: worldConstants.maxWorldExtent },
       uIconTexture: { value: icons.playerRadar },
       uPlayerTex: { value: icons.playerRadar },
       uCarTex: { value: icons.carRadar },
@@ -138,7 +130,7 @@ export const MiniMapFBO = () => {
       uHeliYaw: { value: 0.0 },
       uActiveEntity: { value: 0 },
     }),
-    [icons, permTexture],
+    [icons, worldMapTexture],
   );
 
   const offscreenScene = useMemo(() => new THREE.Scene(), []);
@@ -219,7 +211,7 @@ export const MiniMapFBO = () => {
     };
   }, [screenScene, fbo]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const showMap = useUIStore.getState().showMap;
     if (!showMap) return;
 
@@ -274,68 +266,95 @@ export const MiniMapFBO = () => {
       }
     }
 
+    const dt = Math.min(delta, 0.05);
+    const expandDamp = 1 - Math.exp(-14 * dt);
+    const targetExpand = minimapState.isExpanded ? 1 : 0;
+    expandBlendRef.current = THREE.MathUtils.lerp(
+      expandBlendRef.current,
+      targetExpand,
+      expandDamp,
+    );
+    const tExpand = expandBlendRef.current;
+
+    const lerpSpeed = params.zoomLerpSpeed as number;
+    const shortestToZero = Math.atan2(
+      Math.sin(-activeYaw),
+      Math.cos(-activeYaw),
+    );
+    const currentMapYaw = activeYaw + shortestToZero * tExpand;
+    mapMat.uniforms.uMapYaw.value = currentMapYaw;
+
     // north indicator logic
-    // orbits the N marker around the border natively based on active vehicle yaw
+    // orbits the N marker around the border natively based on current map orientation
     if (minimapState.northElement) {
-      const nx = Math.sin(activeYaw);
-      const ny = -Math.cos(activeYaw);
+      const nx = Math.sin(currentMapYaw);
+      const ny = -Math.cos(currentMapYaw);
       const max = Math.max(Math.abs(nx), Math.abs(ny));
 
       minimapState.northElement.style.left = `calc(50% + ${(nx / max) * 50}% - ${(nx / max) * 12}px)`;
       minimapState.northElement.style.top = `calc(50% + ${(ny / max) * 50}% - ${(ny / max) * 12}px)`;
     }
 
-    let targetZoom = params.miniMapZoom;
+    let miniTargetZoom = params.miniMapZoom;
     if (
       active.entity === ENTITY_ID.CAR_1 ||
       active.entity === ENTITY_ID.CAR_2 ||
       active.entity === ENTITY_ID.CAR_3 ||
       active.entity === ENTITY_ID.CAR_4
     ) {
-      targetZoom = THREE.MathUtils.clamp(
+      miniTargetZoom = THREE.MathUtils.clamp(
         params.carMinZoom + currentSpeed * params.speedZoomMult,
         params.carMinZoom,
         params.carMaxZoom,
       );
     } else if (active.entity === ENTITY_ID.HELI_1) {
-      targetZoom = THREE.MathUtils.clamp(
+      miniTargetZoom = THREE.MathUtils.clamp(
         params.heliMinZoom + currentSpeed * params.speedZoomMult,
         params.heliMinZoom,
         params.heliMaxZoom,
       );
     } else if (active.entity === ENTITY_ID.PLANE_1) {
-      targetZoom = THREE.MathUtils.clamp(
+      miniTargetZoom = THREE.MathUtils.clamp(
         params.planeMinZoom + currentSpeed * params.speedZoomMult,
         params.planeMinZoom,
         params.planeMaxZoom,
       );
     }
 
-    if (minimapState.isExpanded) {
-      targetZoom = params.fullMapZoom;
-    }
-
-    mapMat.uniforms.uMapZoom.value = THREE.MathUtils.lerp(
-      mapMat.uniforms.uMapZoom.value,
-      targetZoom,
-      params.zoomLerpSpeed as number,
+    miniZoomRef.current = THREE.MathUtils.lerp(
+      miniZoomRef.current,
+      miniTargetZoom,
+      lerpSpeed,
     );
 
-    const targetPitch = active.control === CONTROL_STATE.PLAYER ? 0.0 : 0.6;
-    const targetLookAhead =
+    const miniInvZoom = 1 / Math.max(1, miniZoomRef.current);
+    const fullInvZoom = 1 / Math.max(1, params.fullMapZoom);
+    const blendedInvZoom = THREE.MathUtils.lerp(
+      miniInvZoom,
+      fullInvZoom,
+      tExpand,
+    );
+    mapMat.uniforms.uMapZoom.value = 1 / blendedInvZoom;
+
+    const targetMiniPitch =
+      active.control === CONTROL_STATE.PLAYER ? 0.0 : 0.6;
+    const targetMiniLookAhead =
       active.control === CONTROL_STATE.PLAYER ? 0.0 : 0.15;
 
-    mapMat.uniforms.uPitch.value = THREE.MathUtils.lerp(
-      mapMat.uniforms.uPitch.value,
-      targetPitch,
-      params.zoomLerpSpeed as number,
+    miniPitchRef.current = THREE.MathUtils.lerp(
+      miniPitchRef.current,
+      targetMiniPitch,
+      lerpSpeed,
+    );
+    miniLookAheadRef.current = THREE.MathUtils.lerp(
+      miniLookAheadRef.current,
+      targetMiniLookAhead,
+      lerpSpeed,
     );
 
-    mapMat.uniforms.uLookAhead.value = THREE.MathUtils.lerp(
-      mapMat.uniforms.uLookAhead.value,
-      targetLookAhead,
-      params.zoomLerpSpeed as number,
-    );
+    mapMat.uniforms.uPitch.value = miniPitchRef.current * (1 - tExpand);
+    mapMat.uniforms.uLookAhead.value =
+      miniLookAheadRef.current * (1 - tExpand);
 
     if (active.entity === ENTITY_ID.CAR_1) {
       mapMat.uniforms.uActiveEntity.value = 1;
@@ -361,9 +380,13 @@ export const MiniMapFBO = () => {
     }
 
     if (currentTelemetry) {
-      mapMat.uniforms.uPlayerPos.value.set(
-        currentTelemetry.position[0],
-        currentTelemetry.position[2],
+      const px = currentTelemetry.position[0];
+      const pz = currentTelemetry.position[2];
+      mapMat.uniforms.uPlayerPos.value.set(px, pz);
+      const centerWeight = (miniInvZoom * (1 - tExpand)) / blendedInvZoom;
+      mapMat.uniforms.uMapCenter.value.set(
+        px * centerWeight,
+        pz * centerWeight,
       );
     }
 
@@ -454,10 +477,13 @@ export const MiniMapFBO = () => {
   return null;
 };
 
+const LEGEND_WIDTH_PX = 216;
+
 const MiniMap = () => {
   const showMap = useUIStore((state) => state.showMap);
   const controlsRef = useAllVehicleInput();
 
+  const outerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const legendRef = useRef<HTMLDivElement>(null);
   const northRef = useRef<HTMLDivElement>(null);
@@ -489,42 +515,65 @@ const MiniMap = () => {
 
   useGSAP(
     () => {
-      if (!wrapperRef.current) return;
+      if (!outerRef.current) return;
 
-      const timeline = gsap.timeline({ paused: true });
+      const buildTimeline = () => {
+        tl.current?.kill();
 
-      timeline.to(
-        wrapperRef.current,
-        {
-          width: "85vw",
-          height: "80vh",
-          right: "50%",
-          top: "48.5%",
-          xPercent: 50,
-          yPercent: -55,
-          pointerEvents: "auto",
-          duration: 0.35,
-          ease: "power3.inOut",
-        },
-        0,
-      );
-
-      if (legendRef.current) {
-        timeline.to(
-          legendRef.current,
-          {
-            opacity: 1,
-            duration: 0.2,
-            ease: "power2.out",
-          },
-          0.15,
+        const mapSizePx = Math.max(
+          260,
+          Math.round(
+            Math.min(
+              window.innerHeight * 0.78,
+              window.innerWidth * 0.9 - LEGEND_WIDTH_PX,
+            ),
+          ),
         );
-      }
 
-      tl.current = timeline;
+        const timeline = gsap.timeline({ paused: true });
+
+        timeline.to(
+          outerRef.current,
+          {
+            width: mapSizePx + LEGEND_WIDTH_PX,
+            height: mapSizePx,
+            right: "50%",
+            top: "47.5%",
+            xPercent: 50,
+            yPercent: -50,
+            pointerEvents: "auto",
+            duration: 0.35,
+            ease: "power3.inOut",
+          },
+          0,
+        );
+
+        if (legendRef.current) {
+          timeline.to(
+            legendRef.current,
+            {
+              opacity: 1,
+              duration: 0.2,
+              ease: "power2.out",
+            },
+            0.15,
+          );
+        }
+
+        if (minimapState.isExpanded) {
+          timeline.progress(1);
+        }
+        tl.current = timeline;
+      };
+
       minimapState.isExpanded = false;
+      buildTimeline();
+      window.addEventListener("resize", buildTimeline);
+      return () => {
+        window.removeEventListener("resize", buildTimeline);
+      };
     },
-    { scope: wrapperRef, dependencies: [showMap] },
+    { scope: outerRef, dependencies: [showMap] },
   );
 
   useEffect(() => {
@@ -620,30 +669,17 @@ const MiniMap = () => {
 
   return (
     <div
-      ref={wrapperRef}
+      ref={outerRef}
       className={`${showMap ? "block" : "hidden"} fixed ${
         sceneConstants.isDev ? "right-90" : "right-2"
-      } top-2 z-14 size-60 pointer-events-none rounded-2xl border border-tron-cyan shadow-[0_0_15px_rgba(0,243,255,0.2)]`}
+      } top-2 z-14 size-60 pointer-events-none rounded-2xl border border-tron-cyan shadow-[0_0_15px_rgba(0,243,255,0.2)] overflow-hidden`}
     >
       {showMap && (
         <>
-          <div className="absolute inset-0 rounded-2xl pointer-events-auto" />
-
-          <div
-            ref={northRef}
-            className="absolute flex items-center justify-center w-5 h-5 text-[10px] font-bold text-black bg-white border border-tron-cyan rounded-full shadow-[0_0_10px_rgba(0,243,255,0.8)] z-20 pointer-events-none transition-transform duration-75"
-            style={{
-              transform: "translate(-50%, -50%)",
-              left: "50%",
-              top: "12px",
-            }}
-          >
-            N
-          </div>
-
           <div
             ref={legendRef}
-            className="absolute top-4 left-4 opacity-0 pointer-events-none flex flex-col gap-5 bg-black/60 backdrop-blur-md border border-tron-cyan/30 rounded-md p-4 text-xs text-white/80 shadow-[0_0_15px_rgba(0,243,255,0.1)] w-48 font-telemetry"
+            style={{ width: `${LEGEND_WIDTH_PX}px` }}
+            className="absolute top-0 left-0 bottom-0 opacity-0 pointer-events-none flex flex-col justify-start gap-5 bg-[#0a1016]/85 backdrop-blur-md border-r border-tron-cyan/25 p-3.5 text-xs text-white/80 font-telemetry z-10"
           >
             <div className="flex flex-col gap-2.5 w-full">
               <div className="text-tron-cyan font-bold tracking-widest mb-1 border-b border-tron-cyan/30 pb-2">
@@ -782,6 +818,23 @@ const MiniMap = () => {
                   className="text-[10px] text-tron-cyan opacity-80"
                 />
               </div>
+            </div>
+          </div>
+
+          <div
+            ref={wrapperRef}
+            className="absolute top-0 right-0 h-full aspect-square pointer-events-auto"
+          >
+            <div
+              ref={northRef}
+              className="absolute flex items-center justify-center w-5 h-5 text-[10px] font-bold text-black bg-white border border-tron-cyan rounded-full shadow-[0_0_10px_rgba(0,243,255,0.8)] z-20 pointer-events-none transition-transform duration-75"
+              style={{
+                transform: "translate(-50%, -50%)",
+                left: "50%",
+                top: "12px",
+              }}
+            >
+              N
             </div>
           </div>
         </>

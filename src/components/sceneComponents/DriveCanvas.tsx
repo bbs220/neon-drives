@@ -2,8 +2,8 @@ import {
   GizmoHelper,
   GizmoViewport,
   PerspectiveCamera,
-  StatsGl,
 } from "@react-three/drei";
+import { PerfMonitor } from "r3f-monitor";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
 import { useEffect, useRef } from "react";
@@ -32,6 +32,7 @@ import { useMountSystem } from "../../hooks/useMountSystem";
 import MiniMap, { MiniMapFBO } from "../MiniMap";
 import PlayButtonUI from "../PlayButtonUI";
 import { useUIStore } from "../../stores/useUIStore";
+import { useCityStore } from "../../stores/useCityStore";
 import GridHelperXYZ from "./GridHelperXYZ";
 
 const DriveScene = () => {
@@ -50,6 +51,14 @@ const DriveScene = () => {
   // fetch active object (containing control type and entity id) and setter
   const active = useVehicleStore((state) => state.active);
   const setActive = useVehicleStore((state) => state.setActive);
+  const cityVersion = useCityStore((state) => state.version);
+  const prevCityVersionRef = useRef(cityVersion);
+
+  useEffect(() => {
+    if (prevCityVersionRef.current === cityVersion) return;
+    prevCityVersionRef.current = cityVersion;
+    setActive(CONTROL_STATE.PLAYER, ENTITY_ID.PLAYER_1);
+  }, [cityVersion, setActive]);
 
   // determine active reference based on strict state mapping
   const activeTargetRef =
@@ -98,7 +107,7 @@ const DriveScene = () => {
           plane01: ENTITY_ID.PLANE_1,
         },
       },
-      enableFog: { value: false, label: "enable fog", folder: "Fog" },
+      enableFog: { value: true, label: "enable fog", folder: "Fog" },
       fogNear: {
         value: 80,
         min: 0,
@@ -187,15 +196,14 @@ const DriveScene = () => {
         far={50000}
       />
       {enableFog && <fog attach="fog" args={[fogColor, fogNear, fogFar]} />}
-      <StatsGl
-        className={`${showFPS ? "block" : "hidden"} fixed top-15`}
-        horizontal={false}
-      />
+      {showFPS && (
+        <PerfMonitor position="top-left" style={{ top: 56, left: 8 }} />
+      )}
       <BackgroundLight />
       <GizmoHelper
         renderPriority={2}
         alignment="top-left"
-        margin={[48, 210]}
+        margin={[48, 280]}
         visible={showGizmo}
       >
         <group scale={[0.9, 0.9, 0.9]}>
@@ -212,7 +220,6 @@ const DriveScene = () => {
       <Player ref={playerRef} />
       <ChunkManager targetRef={activeTargetRef} />
       <GridHelperXYZ targetRef={activeTargetRef} />
-      {/* 3d lot numbering and clearance overlay */}
     </>
   );
 };
@@ -247,11 +254,7 @@ const DriveCanvas = () => {
         dpr={setDpr}
       >
         {/* synchronize rapier physics simulation with global pause state */}
-        <Physics
-          debug={setPhyDebug}
-          gravity={[0, -9.81, 0]}
-          paused={isPaused}
-        >
+        <Physics debug={setPhyDebug} gravity={[0, -9.81, 0]} paused={isPaused}>
           <DriveScene />
         </Physics>
         <PostprocessingEffects />
