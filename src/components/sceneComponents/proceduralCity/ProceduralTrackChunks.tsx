@@ -5,6 +5,7 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { useTweakpane } from "../../../hooks/useTweakpane";
 import { propSet } from "../../../utils/assetpaths";
 import { respawnValues } from "../../../constants/vehicleConstants";
+import { worldConstants } from "../../../constants/worldConstants";
 import type { typeActiveChunk } from "./worker/chunk.worker";
 import TrackPieceChicane from "../trackPieces/TrackPieceChicane";
 import TrackPieceCorner from "../trackPieces/TrackPieceCorner";
@@ -606,16 +607,67 @@ const StreamedTrackChunk = memo(
 
     const worldX = chunk.chunkX * 512;
     const worldZ = chunk.chunkZ * 512;
+    const maxR = worldConstants.maxChunkRadius;
+    const worldBorders: {
+      key: string;
+      colHalf: [number, number, number];
+      colPos: [number, number, number];
+      railArgs: [number, number, number];
+      railPos: [number, number, number];
+    }[] = [];
+    if (chunk.chunkX === -maxR) {
+      worldBorders.push({
+        key: "border_w",
+        colHalf: [1, 24, 256],
+        colPos: [-257, 24, 0],
+        railArgs: [0.4, 0.6, 512],
+        railPos: [-255.8, 0.3, 0],
+      });
+    }
+    if (chunk.chunkX === maxR) {
+      worldBorders.push({
+        key: "border_e",
+        colHalf: [1, 24, 256],
+        colPos: [257, 24, 0],
+        railArgs: [0.4, 0.6, 512],
+        railPos: [255.8, 0.3, 0],
+      });
+    }
+    if (chunk.chunkZ === -maxR) {
+      worldBorders.push({
+        key: "border_n",
+        colHalf: [256, 24, 1],
+        colPos: [0, 24, -257],
+        railArgs: [512, 0.6, 0.4],
+        railPos: [0, 0.3, -255.8],
+      });
+    }
+    if (chunk.chunkZ === maxR) {
+      worldBorders.push({
+        key: "border_s",
+        colHalf: [256, 24, 1],
+        colPos: [0, 24, 257],
+        railArgs: [512, 0.6, 0.4],
+        railPos: [0, 0.3, 255.8],
+      });
+    }
 
     return (
       <group position={[worldX, 0, worldZ]}>
-        {/* instanced driveable empty lots plus static urban building and shrine colliders */}
+        {/* instanced driveable empty lots plus static urban building and world perimeter colliders */}
         <RigidBody type="fixed" colliders={false} friction={0.9}>
           {layout.emptyPlacements.map((p) => (
             <CuboidCollider
               key={`empty_col_${p.id}`}
               args={[32, 0.01, 32]}
               position={[p.localX, -0.01, p.localZ]}
+            />
+          ))}
+          {worldBorders.map((b) => (
+            <CuboidCollider
+              key={b.key}
+              args={b.colHalf}
+              position={b.colPos}
             />
           ))}
           {showProps &&
@@ -627,6 +679,13 @@ const StreamedTrackChunk = memo(
               />
             ))}
         </RigidBody>
+
+        {worldBorders.map((b) => (
+          <mesh key={`${b.key}_rail`} position={b.railPos}>
+            <boxGeometry args={b.railArgs} />
+            <meshBasicMaterial color="#00f3ff" />
+          </mesh>
+        ))}
 
         <InstancedEmptyLots placements={layout.emptyPlacements} />
 

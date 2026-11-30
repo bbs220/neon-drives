@@ -33,7 +33,6 @@ import MiniMap, { MiniMapFBO } from "../MiniMap";
 import PlayButtonUI from "../PlayButtonUI";
 import { useUIStore } from "../../stores/useUIStore";
 import GridHelperXYZ from "./GridHelperXYZ";
-import { TrackPiecePreviewer } from "./trackPieces";
 
 const DriveScene = () => {
   // initialize refs for all instantiated vehicles and player
@@ -213,9 +212,6 @@ const DriveScene = () => {
       <Player ref={playerRef} />
       <ChunkManager targetRef={activeTargetRef} />
       <GridHelperXYZ targetRef={activeTargetRef} />
-      {/* interactive tweakpane track piece inspector and showroom */}
-      <TrackPiecePreviewer />
-      {/* 3d lot numbering and clearance overlay */}
     </>
   );
 };
