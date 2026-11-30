@@ -1,27 +1,20 @@
-import { memo, useLayoutEffect, useMemo, useRef, type ComponentType } from "react";
+import { Fragment, memo, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
-import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { useTweakpane } from "../../../hooks/useTweakpane";
 import { propSet } from "../../../utils/assetpaths";
 import { respawnValues } from "../../../constants/vehicleConstants";
 import { worldConstants } from "../../../constants/worldConstants";
 import type { typeActiveChunk } from "./worker/chunk.worker";
-import TrackPieceChicane from "../trackPieces/TrackPieceChicane";
-import TrackPieceCorner from "../trackPieces/TrackPieceCorner";
-import TrackPieceCrossroad from "../trackPieces/TrackPieceCrossroad";
-import TrackPieceCurve2x2 from "../trackPieces/TrackPieceCurve2x2";
-import TrackPieceDeadEnd from "../trackPieces/TrackPieceDeadEnd";
-import TrackPieceOverpassBridge from "../trackPieces/TrackPieceOverpassBridge";
-import TrackPieceRampDown from "../trackPieces/TrackPieceRampDown";
-import TrackPieceRampUp from "../trackPieces/TrackPieceRampUp";
-import TrackPieceStraight from "../trackPieces/TrackPieceStraight";
-import TrackPieceTJunction from "../trackPieces/TrackPieceTJunction";
-import type { typeTrackPieceProps } from "../trackPieces/trackPieceTypes";
-import type { typePieceId } from "../trackPieces/trackSockets";
+import FencePostsInstanced from "../trackPieces/FencePostsInstanced";
+import {
+  getTrackPieceBundle,
+  trackSharedMaterials,
+  type typeRoadPieceId,
+} from "../trackPieces/trackPieceGeometries";
+import { extractFenceParts } from "../trackPieces/trackPieceUtils";
 import type { typeSolvedPlacement } from "../trackPieces/wfcSolver";
-
-type typeRoadPieceId = Exclude<typePieceId, "empty">;
 
 type typeCuratedPropKey =
   | "lampPost"
@@ -58,9 +51,31 @@ type typeSolidColliderSpec = {
   position: [number, number, number];
 };
 
+type typeWorldBorderSpec = {
+  key: string;
+  colHalf: [number, number, number];
+  colPos: [number, number, number];
+  railArgs: [number, number, number];
+  railPos: [number, number, number];
+};
+
+type typeWorldLotCoord = {
+  x: number;
+  z: number;
+};
+
 type typeBakedPropPart = {
   geometry: THREE.BufferGeometry;
   material: THREE.Material | THREE.Material[];
+};
+
+type typeChunkUrbanLayout = {
+  emptyPlacements: typeSolvedPlacement[];
+  roadPlacements: typeSolvedPlacement[];
+  buildings: typeBuildingSpec[];
+  solidColliders: typeSolidColliderSpec[];
+  propsByKey: Partial<Record<typeCuratedPropKey, typePropInstance[]>>;
+  worldBorders: typeWorldBorderSpec[];
 };
 
 const CURATED_PROP_KEYS: readonly typeCuratedPropKey[] = [
@@ -75,24 +90,11 @@ const CURATED_PROP_KEYS: readonly typeCuratedPropKey[] = [
   "buildingsideSign",
 ];
 
-// preload all curated street and plaza prop models to avoid suspense hitches
+// preload all curated street and plaza prop models and fence posts to avoid suspense hitches
 for (const key of CURATED_PROP_KEYS) {
   useGLTF.preload(propSet[key]);
 }
-
-// uniform table mapping modular track piece identifiers to react components
-const PIECE_COMPONENT_MAP: Record<typeRoadPieceId, ComponentType<typeTrackPieceProps>> = {
-  straight: TrackPieceStraight,
-  corner: TrackPieceCorner,
-  tJunction: TrackPieceTJunction,
-  crossroad: TrackPieceCrossroad,
-  deadEnd: TrackPieceDeadEnd,
-  rampUp: TrackPieceRampUp,
-  rampDown: TrackPieceRampDown,
-  overpassBridge: TrackPieceOverpassBridge,
-  curve2x2: TrackPieceCurve2x2,
-  chicane: TrackPieceChicane,
-};
+useGLTF.preload(propSet.fenceSmall);
 
 // spawn pad coordinates kept clear of obstacles on origin chunk
 const SPAWN_CLEARANCE_ZONES: readonly [number, number][] = [
@@ -106,6 +108,21 @@ const SPAWN_CLEARANCE_ZONES: readonly [number, number][] = [
 ];
 
 const tempMatrixHelper = new THREE.Object3D();
+const tempPieceMatrix = new THREE.Matrix4();
+const tempPieceQuat = new THREE.Quaternion();
+const tempPiecePos = new THREE.Vector3();
+const tempUnitScale = new THREE.Vector3(1, 1, 1);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const chunkLayoutCache = new WeakMap<typeActiveChunk, typeChunkUrbanLayout>();
+const propPartsCache = new WeakMap<
+  THREE.Object3D,
+  { parts: typeBakedPropPart[]; groundOffset: number }
+>();
+
+const nextCapacity = (count: number): number => {
+  if (count <= 1) return 1;
+  return 1 << Math.ceil(Math.log2(count));
+};
 
 // deterministic seeded integer hash for reproducible chunk props
 const hashChunkCoords = (a: number, b: number, c: number, d: number): number => {
@@ -158,7 +175,10 @@ const isNearInitialSpawn = (worldX: number, worldZ: number): boolean => {
 };
 
 // generate deterministic instanced buildings, props, and physics colliders for a solved chunk
-const buildChunkUrbanLayout = (chunk: typeActiveChunk) => {
+const buildChunkUrbanLayout = (chunk: typeActiveChunk): typeChunkUrbanLayout => {
+  const cached = chunkLayoutCache.get(chunk);
+  if (cached) return cached;
+
   const { chunkX, chunkZ, solvedTrack } = chunk;
   const rng = createSeededRng(hashChunkCoords(chunkX, chunkZ, solvedTrack.seed, 9137));
   const chunkOriginX = chunkX * 512;
@@ -335,18 +355,62 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk) => {
     }
   }
 
-  return {
+  const maxR = worldConstants.maxChunkRadius;
+  const worldBorders: typeWorldBorderSpec[] = [];
+  if (chunkX === -maxR) {
+    worldBorders.push({
+      key: "border_w",
+      colHalf: [1, 24, 256],
+      colPos: [-257, 24, 0],
+      railArgs: [0.4, 0.6, 512],
+      railPos: [-255.8, 0.1, 0],
+    });
+  }
+  if (chunkX === maxR) {
+    worldBorders.push({
+      key: "border_e",
+      colHalf: [1, 24, 256],
+      colPos: [257, 24, 0],
+      railArgs: [0.4, 0.6, 512],
+      railPos: [255.8, 0.1, 0],
+    });
+  }
+  if (chunkZ === -maxR) {
+    worldBorders.push({
+      key: "border_n",
+      colHalf: [256, 24, 1],
+      colPos: [0, 24, -257],
+      railArgs: [512, 0.6, 0.4],
+      railPos: [0, 0.1, -255.8],
+    });
+  }
+  if (chunkZ === maxR) {
+    worldBorders.push({
+      key: "border_s",
+      colHalf: [256, 24, 1],
+      colPos: [0, 24, 257],
+      railArgs: [512, 0.6, 0.4],
+      railPos: [0, 0.1, 255.8],
+    });
+  }
+
+  const result: typeChunkUrbanLayout = {
     emptyPlacements,
     roadPlacements,
     buildings,
     solidColliders,
     propsByKey,
+    worldBorders,
   };
+  chunkLayoutCache.set(chunk, result);
+  return result;
 };
 
-// instanced renderer for empty modular plazas replacing hundreds of per tile draw calls
-const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] }) => {
+// global instanced renderer for empty modular plazas across all active chunks
+const InstancedEmptyLots = ({ placements }: { placements: typeWorldLotCoord[] }) => {
   const count = placements.length;
+  const lotCapacity = nextCapacity(count);
+  const segCapacity = nextCapacity(count * 4);
   const foundationRef = useRef<THREE.InstancedMesh>(null);
   const deckRef = useRef<THREE.InstancedMesh>(null);
   const trimRef = useRef<THREE.InstancedMesh>(null);
@@ -364,7 +428,7 @@ const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] 
       const p = placements[i];
 
       if (foundationMesh) {
-        tempMatrixHelper.position.set(p.localX, -0.01, p.localZ);
+        tempMatrixHelper.position.set(p.x, -0.01, p.z);
         tempMatrixHelper.rotation.set(0, 0, 0);
         tempMatrixHelper.scale.set(1, 1, 1);
         tempMatrixHelper.updateMatrix();
@@ -372,7 +436,7 @@ const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] 
       }
 
       if (deckMesh) {
-        tempMatrixHelper.position.set(p.localX, 0.015, p.localZ);
+        tempMatrixHelper.position.set(p.x, 0.015, p.z);
         tempMatrixHelper.rotation.set(-Math.PI / 2, 0, 0);
         tempMatrixHelper.scale.set(1, 1, 1);
         tempMatrixHelper.updateMatrix();
@@ -382,10 +446,10 @@ const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] 
       if (trimMesh) {
         const base = i * 4;
         const trimSpecs: [number, number, number, number][] = [
-          [p.localX, p.localZ - 29.5, 60, 1],
-          [p.localX, p.localZ + 29.5, 60, 1],
-          [p.localX - 29.5, p.localZ, 1, 58],
-          [p.localX + 29.5, p.localZ, 1, 58],
+          [p.x, p.z - 29.5, 60, 1],
+          [p.x, p.z + 29.5, 60, 1],
+          [p.x - 29.5, p.z, 1, 58],
+          [p.x + 29.5, p.z, 1, 58],
         ];
         for (let t = 0; t < 4; t++) {
           tempMatrixHelper.position.set(trimSpecs[t][0], 0.02, trimSpecs[t][1]);
@@ -399,10 +463,10 @@ const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] 
       if (cyanMesh) {
         const base = i * 4;
         const lineSpecs: [number, number, number, number][] = [
-          [p.localX, p.localZ - 28.8, 57.8, 0.25],
-          [p.localX, p.localZ + 28.8, 57.8, 0.25],
-          [p.localX - 28.8, p.localZ, 0.25, 57.8],
-          [p.localX + 28.8, p.localZ, 0.25, 57.8],
+          [p.x, p.z - 28.8, 57.8, 0.25],
+          [p.x, p.z + 28.8, 57.8, 0.25],
+          [p.x - 28.8, p.z, 0.25, 57.8],
+          [p.x + 28.8, p.z, 0.25, 57.8],
         ];
         for (let t = 0; t < 4; t++) {
           tempMatrixHelper.position.set(lineSpecs[t][0], 0.03, lineSpecs[t][1]);
@@ -414,10 +478,25 @@ const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] 
       }
     }
 
-    for (const m of [foundationMesh, deckMesh, trimMesh, cyanMesh]) {
-      if (!m) continue;
-      m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
+    if (foundationMesh) {
+      foundationMesh.count = count;
+      foundationMesh.instanceMatrix.needsUpdate = true;
+      foundationMesh.computeBoundingSphere();
+    }
+    if (deckMesh) {
+      deckMesh.count = count;
+      deckMesh.instanceMatrix.needsUpdate = true;
+      deckMesh.computeBoundingSphere();
+    }
+    if (trimMesh) {
+      trimMesh.count = count * 4;
+      trimMesh.instanceMatrix.needsUpdate = true;
+      trimMesh.computeBoundingSphere();
+    }
+    if (cyanMesh) {
+      cyanMesh.count = count * 4;
+      cyanMesh.instanceMatrix.needsUpdate = true;
+      cyanMesh.computeBoundingSphere();
     }
   }, [count, placements]);
 
@@ -425,19 +504,38 @@ const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] 
 
   return (
     <group>
-      <instancedMesh ref={foundationRef} args={[undefined, undefined, count]} receiveShadow>
+      <instancedMesh
+        key={`empty_found_${lotCapacity}`}
+        ref={foundationRef}
+        args={[undefined, undefined, lotCapacity]}
+        receiveShadow
+      >
         <boxGeometry args={[64, 0.02, 64]} />
         <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
       </instancedMesh>
-      <instancedMesh ref={deckRef} args={[undefined, undefined, count]} receiveShadow>
+      <instancedMesh
+        key={`empty_deck_${lotCapacity}`}
+        ref={deckRef}
+        args={[undefined, undefined, lotCapacity]}
+        receiveShadow
+      >
         <planeGeometry args={[58, 58]} />
         <meshStandardMaterial color="#0d0e14" roughness={0.9} metalness={0.08} />
       </instancedMesh>
-      <instancedMesh ref={trimRef} args={[undefined, undefined, count * 4]} receiveShadow>
+      <instancedMesh
+        key={`empty_trim_${segCapacity}`}
+        ref={trimRef}
+        args={[undefined, undefined, segCapacity]}
+        receiveShadow
+      >
         <boxGeometry args={[1, 0.04, 1]} />
         <meshStandardMaterial color="#1f232b" roughness={0.5} metalness={0.8} />
       </instancedMesh>
-      <instancedMesh ref={cyanRef} args={[undefined, undefined, count * 4]}>
+      <instancedMesh
+        key={`empty_cyan_${segCapacity}`}
+        ref={cyanRef}
+        args={[undefined, undefined, segCapacity]}
+      >
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial color="#00f3ff" />
       </instancedMesh>
@@ -445,9 +543,10 @@ const InstancedEmptyLots = ({ placements }: { placements: typeSolvedPlacement[] 
   );
 };
 
-// instanced procedural cyberpunk buildings and emissive crown bands
+// global instanced procedural cyberpunk buildings and emissive crown bands
 const InstancedBuildings = ({ buildings }: { buildings: typeBuildingSpec[] }) => {
   const count = buildings.length;
+  const capacity = nextCapacity(count);
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const trimRef = useRef<THREE.InstancedMesh>(null);
 
@@ -481,10 +580,12 @@ const InstancedBuildings = ({ buildings }: { buildings: typeBuildingSpec[] }) =>
     }
 
     if (bodyMesh) {
+      bodyMesh.count = count;
       bodyMesh.instanceMatrix.needsUpdate = true;
       bodyMesh.computeBoundingSphere();
     }
     if (trimMesh) {
+      trimMesh.count = count;
       trimMesh.instanceMatrix.needsUpdate = true;
       if (trimMesh.instanceColor) trimMesh.instanceColor.needsUpdate = true;
       trimMesh.computeBoundingSphere();
@@ -495,11 +596,21 @@ const InstancedBuildings = ({ buildings }: { buildings: typeBuildingSpec[] }) =>
 
   return (
     <group>
-      <instancedMesh ref={bodyRef} args={[undefined, undefined, count]} castShadow receiveShadow>
+      <instancedMesh
+        key={`bldg_body_${capacity}`}
+        ref={bodyRef}
+        args={[undefined, undefined, capacity]}
+        castShadow
+        receiveShadow
+      >
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial color="#0e111a" roughness={0.62} metalness={0.45} />
       </instancedMesh>
-      <instancedMesh ref={trimRef} args={[undefined, undefined, count]}>
+      <instancedMesh
+        key={`bldg_trim_${capacity}`}
+        ref={trimRef}
+        args={[undefined, undefined, capacity]}
+      >
         <boxGeometry args={[1, 1, 1]} />
         <meshBasicMaterial />
       </instancedMesh>
@@ -507,7 +618,49 @@ const InstancedBuildings = ({ buildings }: { buildings: typeBuildingSpec[] }) =>
   );
 };
 
-// instanced renderer for a specific glb prop model grounded automatically by bounding box
+// global instanced renderer for perimeter border rails
+const InstancedBorderRails = ({
+  rails,
+}: {
+  rails: { pos: [number, number, number]; args: [number, number, number] }[];
+}) => {
+  const count = rails.length;
+  const capacity = nextCapacity(count);
+  const railRef = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const mesh = railRef.current;
+    if (!mesh || count === 0) return;
+
+    for (let i = 0; i < count; i++) {
+      const r = rails[i];
+      tempMatrixHelper.position.set(r.pos[0], r.pos[1], r.pos[2]);
+      tempMatrixHelper.rotation.set(0, 0, 0);
+      tempMatrixHelper.scale.set(r.args[0], r.args[1], r.args[2]);
+      tempMatrixHelper.updateMatrix();
+      mesh.setMatrixAt(i, tempMatrixHelper.matrix);
+    }
+
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [count, rails]);
+
+  if (count === 0) return null;
+
+  return (
+    <instancedMesh
+      key={`border_rails_${capacity}`}
+      ref={railRef}
+      args={[undefined, undefined, capacity]}
+    >
+      <boxGeometry args={[1, 1, 1]} />
+      <meshBasicMaterial color="#00f3ff" />
+    </instancedMesh>
+  );
+};
+
+// global instanced renderer for a specific glb prop model grounded automatically by bounding box
 const InstancedPropGroup = ({
   propUrl,
   instances,
@@ -517,8 +670,13 @@ const InstancedPropGroup = ({
 }) => {
   const gltf = useGLTF(propUrl);
   const meshRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const count = instances.length;
+  const capacity = nextCapacity(count);
 
   const { parts, groundOffset } = useMemo(() => {
+    const cached = propPartsCache.get(gltf.scene);
+    if (cached) return cached;
+
     gltf.scene.updateMatrixWorld(true);
     const extracted: typeBakedPropPart[] = [];
     const bounds = new THREE.Box3();
@@ -546,14 +704,15 @@ const InstancedPropGroup = ({
     });
 
     const minY = hasBounds ? bounds.min.y : 0;
-    return {
+    const baked = {
       parts: extracted,
       groundOffset: -minY,
     };
+    propPartsCache.set(gltf.scene, baked);
+    return baked;
   }, [gltf]);
 
   useLayoutEffect(() => {
-    const count = instances.length;
     if (count === 0) return;
 
     for (let p = 0; p < parts.length; p++) {
@@ -569,22 +728,23 @@ const InstancedPropGroup = ({
         mesh.setMatrixAt(i, tempMatrixHelper.matrix);
       }
 
+      mesh.count = count;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
-  }, [groundOffset, instances, parts.length]);
+  }, [count, groundOffset, instances, parts.length]);
 
-  if (instances.length === 0 || parts.length === 0) return null;
+  if (count === 0 || parts.length === 0) return null;
 
   return (
     <>
       {parts.map((part, pIdx) => (
         <instancedMesh
-          key={pIdx}
+          key={`${pIdx}_${capacity}`}
           ref={(el) => {
             meshRefs.current[pIdx] = el;
           }}
-          args={[part.geometry, part.material, instances.length]}
+          args={[part.geometry, part.material, capacity]}
           castShadow
           receiveShadow
         />
@@ -593,69 +753,138 @@ const InstancedPropGroup = ({
   );
 };
 
-// memoized single streamed wfc track chunk with shared lot colliders and city props
-const StreamedTrackChunk = memo(
+// global instanced renderer for one modular road archetype across all active chunks
+const InstancedRoadArchetype = ({
+  pieceId,
+  matrices,
+}: {
+  pieceId: typeRoadPieceId;
+  matrices: THREE.Matrix4[];
+}) => {
+  const count = matrices.length;
+  const capacity = nextCapacity(count);
+  const bundle = useMemo(() => getTrackPieceBundle(pieceId), [pieceId]);
+  const meshRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+
+  const layers = useMemo(() => {
+    const list: {
+      key: string;
+      geometry: THREE.BufferGeometry;
+      material: THREE.Material;
+      castShadow?: boolean;
+      receiveShadow?: boolean;
+    }[] = [
+      {
+        key: "asphalt",
+        geometry: bundle.asphaltGeo,
+        material: trackSharedMaterials.asphalt,
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        key: "kerb",
+        geometry: bundle.kerbGeo,
+        material: trackSharedMaterials.kerb,
+        castShadow: true,
+        receiveShadow: true,
+      },
+      {
+        key: "cyan",
+        geometry: bundle.cyanGeo,
+        material: trackSharedMaterials.cyan,
+      },
+      {
+        key: "yellow",
+        geometry: bundle.yellowGeo,
+        material: trackSharedMaterials.yellow,
+      },
+      {
+        key: "foundation",
+        geometry: bundle.foundationGeo,
+        material: trackSharedMaterials.foundation,
+        receiveShadow: true,
+      },
+    ];
+    if (bundle.supportGeo) {
+      list.push({
+        key: "support",
+        geometry: bundle.supportGeo,
+        material: trackSharedMaterials.rampSupport,
+        castShadow: true,
+        receiveShadow: true,
+      });
+    }
+    if (bundle.steelGeo) {
+      list.push({
+        key: "steel",
+        geometry: bundle.steelGeo,
+        material: trackSharedMaterials.bridgeSteel,
+        castShadow: true,
+        receiveShadow: true,
+      });
+    }
+    if (bundle.pillarGeo) {
+      list.push({
+        key: "pillar",
+        geometry: bundle.pillarGeo,
+        material: trackSharedMaterials.bridgePillar,
+        castShadow: true,
+        receiveShadow: true,
+      });
+    }
+    return list;
+  }, [bundle]);
+
+  useLayoutEffect(() => {
+    if (count === 0) return;
+
+    for (let l = 0; l < layers.length; l++) {
+      const mesh = meshRefs.current[l];
+      if (!mesh) continue;
+      for (let i = 0; i < count; i++) {
+        mesh.setMatrixAt(i, matrices[i]);
+      }
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [count, layers.length, matrices]);
+
+  if (count === 0) return null;
+
+  return (
+    <>
+      {layers.map((layer, idx) => (
+        <instancedMesh
+          key={`${pieceId}_${layer.key}_${capacity}`}
+          ref={(el) => {
+            meshRefs.current[idx] = el;
+          }}
+          args={[layer.geometry, layer.material, capacity]}
+          castShadow={layer.castShadow}
+          receiveShadow={layer.receiveShadow}
+        />
+      ))}
+    </>
+  );
+};
+
+// chunk scoped physics bodies so streaming chunks never rebuild neighboring chunk colliders
+const StreamedTrackChunkPhysics = memo(
   ({
     chunk,
-    showBarriers,
     showProps,
   }: {
     chunk: typeActiveChunk;
-    showBarriers: boolean;
     showProps: boolean;
   }) => {
     const layout = useMemo(() => buildChunkUrbanLayout(chunk), [chunk]);
-
     const worldX = chunk.chunkX * 512;
     const worldZ = chunk.chunkZ * 512;
-    const maxR = worldConstants.maxChunkRadius;
-    const worldBorders: {
-      key: string;
-      colHalf: [number, number, number];
-      colPos: [number, number, number];
-      railArgs: [number, number, number];
-      railPos: [number, number, number];
-    }[] = [];
-    if (chunk.chunkX === -maxR) {
-      worldBorders.push({
-        key: "border_w",
-        colHalf: [1, 24, 256],
-        colPos: [-257, 24, 0],
-        railArgs: [0.4, 0.6, 512],
-        railPos: [-255.8, 0.1, 0],
-      });
-    }
-    if (chunk.chunkX === maxR) {
-      worldBorders.push({
-        key: "border_e",
-        colHalf: [1, 24, 256],
-        colPos: [257, 24, 0],
-        railArgs: [0.4, 0.6, 512],
-        railPos: [255.8, 0.1, 0],
-      });
-    }
-    if (chunk.chunkZ === -maxR) {
-      worldBorders.push({
-        key: "border_n",
-        colHalf: [256, 24, 1],
-        colPos: [0, 24, -257],
-        railArgs: [512, 0.6, 0.4],
-        railPos: [0, 0.1, -255.8],
-      });
-    }
-    if (chunk.chunkZ === maxR) {
-      worldBorders.push({
-        key: "border_s",
-        colHalf: [256, 24, 1],
-        colPos: [0, 24, 257],
-        railArgs: [512, 0.6, 0.4],
-        railPos: [0, 0.1, 255.8],
-      });
-    }
 
     return (
       <group position={[worldX, 0, worldZ]}>
-        {/* instanced driveable empty lots plus static urban building and world perimeter colliders */}
+        {/* instanced driveable empty lots, modular roads, static urban building and world perimeter colliders */}
         <RigidBody type="fixed" colliders={false} friction={0.9}>
           {layout.emptyPlacements.map((p) => (
             <CuboidCollider
@@ -664,7 +893,7 @@ const StreamedTrackChunk = memo(
               position={[p.localX, -0.01, p.localZ]}
             />
           ))}
-          {worldBorders.map((b) => (
+          {layout.worldBorders.map((b) => (
             <CuboidCollider
               key={b.key}
               args={b.colHalf}
@@ -679,47 +908,47 @@ const StreamedTrackChunk = memo(
                 position={col.position}
               />
             ))}
-        </RigidBody>
-
-        {worldBorders.map((b) => (
-          <mesh key={`${b.key}_rail`} position={b.railPos}>
-            <boxGeometry args={b.railArgs} />
-            <meshBasicMaterial color="#00f3ff" />
-          </mesh>
-        ))}
-
-        <InstancedEmptyLots placements={layout.emptyPlacements} />
-
-        {/* modular road and stunt pieces positioned from solved wfc chunk layout */}
-        {layout.roadPlacements.map((p) => {
-          const PieceComponent = PIECE_COMPONENT_MAP[p.pieceId as typeRoadPieceId];
-          return (
-            <PieceComponent
-              key={p.id}
-              position={[p.localX, 0, p.localZ]}
-              rotation={[0, p.rotStep * (Math.PI / 2), 0]}
-              showBarriers={showBarriers}
-            />
-          );
-        })}
-
-        {/* instanced procedural buildings and grounded street props */}
-        {showProps && (
-          <>
-            <InstancedBuildings buildings={layout.buildings} />
-            {(Object.keys(layout.propsByKey) as typeCuratedPropKey[]).map((key) => {
-              const items = layout.propsByKey[key];
-              if (!items || items.length === 0) return null;
-              return (
-                <InstancedPropGroup
-                  key={key}
-                  propUrl={propSet[key]}
-                  instances={items}
+          {layout.roadPlacements.map((p) => {
+            const bundle = getTrackPieceBundle(p.pieceId as typeRoadPieceId);
+            const rotY = p.rotStep * (Math.PI / 2);
+            return (
+              <Fragment key={`road_col_${p.id}`}>
+                <TrimeshCollider
+                  args={[bundle.roadCollider.vertices, bundle.roadCollider.indices]}
+                  position={[p.localX, 0, p.localZ]}
+                  rotation={[0, rotY, 0]}
                 />
-              );
-            })}
-          </>
-        )}
+                {bundle.supportCollider && (
+                  <TrimeshCollider
+                    args={[bundle.supportCollider.vertices, bundle.supportCollider.indices]}
+                    position={[p.localX, 0, p.localZ]}
+                    rotation={[0, rotY, 0]}
+                    friction={0.5}
+                  />
+                )}
+                {bundle.structureCuboids.map((cub, idx) => {
+                  const placed = transformLocalOffset(
+                    p.localX,
+                    p.localZ,
+                    p.rotStep,
+                    cub.position[0],
+                    cub.position[2],
+                    0,
+                  );
+                  return (
+                    <CuboidCollider
+                      key={`cub_${p.id}_${idx}`}
+                      args={cub.halfExtents}
+                      position={[placed.x, cub.position[1], placed.z]}
+                      rotation={[0, placed.rotY, 0]}
+                      friction={0.5}
+                    />
+                  );
+                })}
+              </Fragment>
+            );
+          })}
+        </RigidBody>
       </group>
     );
   },
@@ -740,18 +969,140 @@ const ProceduralTrackChunks = ({ activeChunks }: typeProceduralTrackChunksProps)
     },
   );
 
+  const fenceGLTF = useGLTF(propSet.fenceSmall);
+  const fenceParts = useMemo(() => extractFenceParts(fenceGLTF.scene), [fenceGLTF]);
+
+  // aggregate visual instances globally across all active chunks to minimize draw calls
+  const worldBatches = useMemo(() => {
+    const emptyLots: typeWorldLotCoord[] = [];
+    const buildings: typeBuildingSpec[] = [];
+    const borderRails: { pos: [number, number, number]; args: [number, number, number] }[] = [];
+    const propsByKey: Partial<Record<typeCuratedPropKey, typePropInstance[]>> = {};
+    const roadsByArchetype: Partial<Record<typeRoadPieceId, THREE.Matrix4[]>> = {};
+    const fencePostMatrices: THREE.Matrix4[] = [];
+
+    for (const chunk of activeChunks) {
+      const layout = buildChunkUrbanLayout(chunk);
+      const originX = chunk.chunkX * 512;
+      const originZ = chunk.chunkZ * 512;
+
+      for (const p of layout.emptyPlacements) {
+        emptyLots.push({ x: originX + p.localX, z: originZ + p.localZ });
+      }
+
+      for (const b of layout.buildings) {
+        buildings.push({
+          ...b,
+          x: originX + b.x,
+          z: originZ + b.z,
+        });
+      }
+
+      for (const border of layout.worldBorders) {
+        borderRails.push({
+          pos: [originX + border.railPos[0], border.railPos[1], originZ + border.railPos[2]],
+          args: border.railArgs,
+        });
+      }
+
+      for (const key of CURATED_PROP_KEYS) {
+        const items = layout.propsByKey[key];
+        if (!items || items.length === 0) continue;
+        const target = propsByKey[key] ?? [];
+        for (const inst of items) {
+          target.push({
+            ...inst,
+            x: originX + inst.x,
+            z: originZ + inst.z,
+          });
+        }
+        propsByKey[key] = target;
+      }
+
+      for (const p of layout.roadPlacements) {
+        const pieceId = p.pieceId as typeRoadPieceId;
+        const rotY = p.rotStep * (Math.PI / 2);
+        tempPieceQuat.setFromAxisAngle(Y_AXIS, rotY);
+        tempPiecePos.set(originX + p.localX, 0, originZ + p.localZ);
+        tempPieceMatrix.compose(tempPiecePos, tempPieceQuat, tempUnitScale);
+
+        const roadMatrix = tempPieceMatrix.clone();
+        const roadList = roadsByArchetype[pieceId] ?? [];
+        roadList.push(roadMatrix);
+        roadsByArchetype[pieceId] = roadList;
+
+        const bundle = getTrackPieceBundle(pieceId);
+        for (const localPostMat of bundle.postLocalMatrices) {
+          fencePostMatrices.push(new THREE.Matrix4().multiplyMatrices(roadMatrix, localPostMat));
+        }
+      }
+    }
+
+    return {
+      emptyLots,
+      buildings,
+      borderRails,
+      propsByKey,
+      roadsByArchetype,
+      fencePostMatrices,
+    };
+  }, [activeChunks]);
+
   if (!params.enabled) return null;
+
+  const showBarriers = params.showBarriers as boolean;
+  const showProps = params.showProps as boolean;
 
   return (
     <group>
+      {/* chunk scoped static physics colliders */}
       {activeChunks.map((chunk) => (
-        <StreamedTrackChunk
+        <StreamedTrackChunkPhysics
           key={`track_chunk_${chunk.chunkX}_${chunk.chunkZ}_${chunk.solvedTrack.seed}`}
           chunk={chunk}
-          showBarriers={params.showBarriers as boolean}
-          showProps={params.showProps as boolean}
+          showProps={showProps}
         />
       ))}
+
+      {/* world level instanced visual geometry */}
+      <InstancedBorderRails rails={worldBatches.borderRails} />
+      <InstancedEmptyLots placements={worldBatches.emptyLots} />
+
+      {(Object.keys(worldBatches.roadsByArchetype) as typeRoadPieceId[]).map((pieceId) => {
+        const matrices = worldBatches.roadsByArchetype[pieceId];
+        if (!matrices || matrices.length === 0) return null;
+        return (
+          <InstancedRoadArchetype
+            key={`road_archetype_${pieceId}`}
+            pieceId={pieceId}
+            matrices={matrices}
+          />
+        );
+      })}
+
+      {showBarriers && (
+        <FencePostsInstanced
+          fenceParts={fenceParts}
+          matrices={worldBatches.fencePostMatrices}
+        />
+      )}
+
+      {showProps && (
+        <>
+          <InstancedBuildings buildings={worldBatches.buildings} />
+          {CURATED_PROP_KEYS.map((key) => {
+            const items = worldBatches.propsByKey[key];
+            if (!items || items.length === 0) return null;
+            return (
+              <InstancedPropGroup
+                key={`prop_group_${key}`}
+                propUrl={propSet[key]}
+                instances={items}
+              />
+            );
+          })}
+        </>
+      )}
     </group>
   );
 };

@@ -1,5 +1,5 @@
+import { memo, useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { worldConstants } from "../../../constants/worldConstants";
 import starsVert from "../shaders/starsVert.glsl";
@@ -34,77 +34,46 @@ const sharedStarMaterial = new THREE.ShaderMaterial({
   fog: true,
 });
 
-const StarChunk = ({
-  chunkX,
-  chunkZ,
-  globalSeed,
-}: {
-  chunkX: number;
-  chunkZ: number;
-  globalSeed: number;
-}) => {
-  const { positions, offsets, colors } = useMemo(() => {
-    // simple deterministic pseudo-random generator
-    // Now incorporating the global world seed so the sky matches the city!
-    let seed = globalSeed + chunkX * 73856 + chunkZ * 19284;
+// generate deterministic chunk stars into shared preallocated buffers
+const fillChunkStars = (
+  chunkX: number,
+  chunkZ: number,
+  globalSeed: number,
+  chunkIndex: number,
+  positions: Float32Array,
+  offsets: Float32Array,
+  colors: Float32Array,
+) => {
+  let seed = globalSeed + chunkX * 73856 + chunkZ * 19284;
 
-    const rand = () => {
-      seed += 1;
-      const x = Math.sin(seed) * 10000;
-      return x - Math.floor(x);
-    };
+  const rand = () => {
+    seed += 1;
+    const x = Math.sin(seed) * 10000;
+    return x - Math.floor(x);
+  };
 
-    const pos = new Float32Array(STARS_PER_CHUNK * 3);
-    const offs = new Float32Array(STARS_PER_CHUNK);
-    const cols = new Float32Array(STARS_PER_CHUNK * 3);
+  const offsetX = chunkX * worldConstants.chunkSize;
+  const offsetZ = chunkZ * worldConstants.chunkSize;
+  const tempColor = new THREE.Color();
+  const baseStar = chunkIndex * STARS_PER_CHUNK;
 
-    const offsetX = chunkX * worldConstants.chunkSize;
-    const offsetZ = chunkZ * worldConstants.chunkSize;
-    const tempColor = new THREE.Color();
+  for (let i = 0; i < STARS_PER_CHUNK; i++) {
+    const starIdx = baseStar + i;
+    const i3 = starIdx * 3;
+    positions[i3] = offsetX + (rand() - 0.5) * worldConstants.chunkSize;
+    positions[i3 + 1] = MIN_Y + Math.sqrt(rand()) * (MAX_Y - MIN_Y);
+    positions[i3 + 2] = offsetZ + (rand() - 0.5) * worldConstants.chunkSize;
 
-    let i3 = 0;
-    for (let i = 0; i < STARS_PER_CHUNK; i++) {
-      // random positions
-      pos[i3] = offsetX + (rand() - 0.5) * worldConstants.chunkSize;
+    offsets[starIdx] = rand() * Math.PI * 2;
 
-      // square root skews the random distribution heavily toward 1.0
-      // this means higher star density at the top (near MAX_Y) and sparse at the bottom (near MIN_Y)
-      pos[i3 + 1] = MIN_Y + Math.sqrt(rand()) * (MAX_Y - MIN_Y);
-
-      pos[i3 + 2] = offsetZ + (rand() - 0.5) * worldConstants.chunkSize;
-
-      // random twinkle offset
-      offs[i] = rand() * Math.PI * 2;
-
-      // generate a bright random color
-      tempColor.setHSL(rand(), 0.7 + rand() * 0.3, 0.5 + rand() * 0.3);
-
-      cols[i3] = tempColor.r;
-      cols[i3 + 1] = tempColor.g;
-      cols[i3 + 2] = tempColor.b;
-
-      i3 += 3;
-    }
-
-    return { positions: pos, offsets: offs, colors: cols };
-  }, [chunkX, chunkZ, globalSeed]); // Added globalSeed to dependency array
-
-  return (
-    <points material={sharedStarMaterial}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-        <bufferAttribute
-          attach="attributes-aTwinkleOffset"
-          args={[offsets, 1]}
-        />
-        <bufferAttribute attach="attributes-aColor" args={[colors, 3]} />
-      </bufferGeometry>
-    </points>
-  );
+    tempColor.setHSL(rand(), 0.7 + rand() * 0.3, 0.5 + rand() * 0.3);
+    colors[i3] = tempColor.r;
+    colors[i3 + 1] = tempColor.g;
+    colors[i3 + 2] = tempColor.b;
+  }
 };
 
 const ProceduralStars = ({ activeChunks }: ProceduralSkyProps) => {
-  // Grab the global seed from your store
   const globalSeed = useCityStore((state) => state.seed);
 
   const params = useTweakpane(
@@ -114,22 +83,54 @@ const ProceduralStars = ({ activeChunks }: ProceduralSkyProps) => {
     },
   );
 
+  // merge all active sky chunks into a single points draw call
+  const starBuffers = useMemo(() => {
+    const totalStars = activeChunks.length * STARS_PER_CHUNK;
+    const positions = new Float32Array(totalStars * 3);
+    const offsets = new Float32Array(totalStars);
+    const colors = new Float32Array(totalStars * 3);
+
+    for (let cIdx = 0; cIdx < activeChunks.length; cIdx++) {
+      const chunk = activeChunks[cIdx];
+      fillChunkStars(
+        chunk.chunkX,
+        chunk.chunkZ,
+        globalSeed,
+        cIdx,
+        positions,
+        offsets,
+        colors,
+      );
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("aTwinkleOffset", new THREE.BufferAttribute(offsets, 1));
+    geo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
+    geo.computeBoundingSphere();
+    return geo;
+  }, [activeChunks, globalSeed]);
+
+  useEffect(() => {
+    return () => {
+      starBuffers.dispose();
+    };
+  }, [starBuffers]);
+
   useFrame((state) => {
     sharedStarMaterial.uniforms.uTime.value = state.clock.elapsedTime;
   });
 
+  if (activeChunks.length === 0) return null;
+
   return (
-    <group visible={params.enableStars}>
-      {activeChunks.map((c) => (
-        <StarChunk
-          key={`sky_${c.chunkX}_${c.chunkZ}_${globalSeed}`}
-          chunkX={c.chunkX}
-          chunkZ={c.chunkZ}
-          globalSeed={globalSeed}
-        />
-      ))}
-    </group>
+    <points
+      visible={params.enableStars as boolean}
+      geometry={starBuffers}
+      material={sharedStarMaterial}
+      frustumCulled={false}
+    />
   );
 };
 
-export default ProceduralStars;
+export default memo(ProceduralStars);
