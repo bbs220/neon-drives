@@ -2,8 +2,8 @@ import {
   GizmoHelper,
   GizmoViewport,
   PerspectiveCamera,
-  StatsGl,
 } from "@react-three/drei";
+import { PerfMonitor } from "r3f-monitor";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Physics } from "@react-three/rapier";
 import { useEffect, useRef } from "react";
@@ -187,15 +187,14 @@ const DriveScene = () => {
         far={50000}
       />
       {enableFog && <fog attach="fog" args={[fogColor, fogNear, fogFar]} />}
-      <StatsGl
-        className={`${showFPS ? "block" : "hidden"} fixed top-15`}
-        horizontal={false}
-      />
+      {showFPS && (
+        <PerfMonitor position="top-left" style={{ top: 56, left: 8 }} />
+      )}
       <BackgroundLight />
       <GizmoHelper
         renderPriority={2}
         alignment="top-left"
-        margin={[48, 210]}
+        margin={[48, 280]}
         visible={showGizmo}
       >
         <group scale={[0.9, 0.9, 0.9]}>
@@ -246,11 +245,7 @@ const DriveCanvas = () => {
         dpr={setDpr}
       >
         {/* synchronize rapier physics simulation with global pause state */}
-        <Physics
-          debug={setPhyDebug}
-          gravity={[0, -9.81, 0]}
-          paused={isPaused}
-        >
+        <Physics debug={setPhyDebug} gravity={[0, -9.81, 0]} paused={isPaused}>
           <DriveScene />
         </Physics>
         <PostprocessingEffects />

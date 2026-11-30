@@ -1,7 +1,8 @@
 import { useRef, useEffect } from "react";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
-import { PerspectiveCamera, OrbitControls, StatsGl } from "@react-three/drei";
+import { PerspectiveCamera, OrbitControls } from "@react-three/drei";
+import { PerfMonitor } from "r3f-monitor";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import Floor from "./Floor";
 import PostprocessingEffects from "./PostprocessingEffects";
@@ -115,10 +116,12 @@ const GarageScene = () => {
   return (
     <>
       <PerspectiveCamera makeDefault fov={35} position={[0, 3, 8]} />
-      <StatsGl
-        className={`${showFPS ? "block" : "hidden"} fixed top-1 left-16`}
-        horizontal={true}
-      />
+      {showFPS && (
+        <PerfMonitor
+          position="top-left"
+          style={{ top: 8, left: 64 }}
+        />
+      )}
       <fogExp2 attach="fog" args={[fogColor as string, fogValue as number]} />
       <color attach="background" args={[fogColor as string]} />
 
