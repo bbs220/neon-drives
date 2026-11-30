@@ -8,7 +8,7 @@ import {
   CONTROL_STATE,
   ENTITY_ID,
 } from "../stores/useVehicleStore";
-import respawnVehicle from "../utils/respawnVehicle";
+import respawnVehicle, { clampVelocityAtWorldBounds } from "../utils/respawnVehicle";
 import { unwrapParam } from "../utils/unwrapParam";
 import { respawnValues } from "../constants/vehicleConstants";
 
@@ -215,6 +215,9 @@ export const useVehicleHelicopterCreator = (
       // lerp the current velocity toward the target input velocity (moveDir)
       // the 2.5 multiplier dictates how "heavy" the helicopter feels when accelerating/decelerating
       currentVel.lerp(moveDir, delta * 2.5);
+
+      // prevent flying past bounded world horizontal limits
+      clampVelocityAtWorldBounds(pos, currentVel);
 
       // override rapier dynamics
       // setting linear velocity directly ignores mass and gravity entirely

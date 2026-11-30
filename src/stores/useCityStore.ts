@@ -26,8 +26,11 @@ export const useCityStore = create<typeCityState>((set) => ({
       seed: Math.floor(Math.random() * 999999) + 1,
     })),
 
-  // update the active radius dynamically
-  setChunkRadius: (radius) => set({ chunkRadius: radius }),
+  // update the active radius dynamically within bounded map limit
+  setChunkRadius: (radius) =>
+    set({
+      chunkRadius: Math.max(0, Math.min(worldConstants.maxChunkRadius, radius)),
+    }),
 
   // bump the version here too
   // forces the ChunkManager to instantly rebuild the world with your typed seed
