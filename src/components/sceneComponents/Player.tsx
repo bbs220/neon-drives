@@ -11,7 +11,8 @@ import { useFrame } from "@react-three/fiber";
 import type { GLTF } from "three-stdlib";
 import { useTweakpane } from "../../hooks/useTweakpane";
 import { unwrapParam } from "../../utils/unwrapParam";
-import { playerConstants, respawnValues } from "../../constants/vehicleConstants";
+import { playerConstants } from "../../constants/vehicleConstants";
+import { getSpawnPose } from "../../utils/deadEndSpawns";
 import { useAllVehicleInput } from "../../hooks/useAllVehicleInput";
 import { usePlayerCreator } from "../../hooks/usePlayerCreator";
 import {
@@ -255,6 +256,7 @@ const Player = forwardRef<THREE.Group>((_props, ref) => {
   }, [debugBones, nodes.mixamorigHips]);
 
   const totalHeight = capsuleHalfHeight * 2 + capsuleRadius * 2;
+  const initialSpawn = getSpawnPose("player", "drive");
 
   return (
     <group>
@@ -266,8 +268,8 @@ const Player = forwardRef<THREE.Group>((_props, ref) => {
         mass={playerMass}
         canSleep={false}
         enabledRotations={[false, false, false]}
-        position={respawnValues.drive.player.position}
-        rotation={respawnValues.drive.player.rotation}
+        position={initialSpawn.position}
+        rotation={[0, 0, 0]}
       >
         {/* frictionless physical representation of the character */}
         <CapsuleCollider
@@ -280,7 +282,7 @@ const Player = forwardRef<THREE.Group>((_props, ref) => {
         {/* the outer group handles the camera targeting so the camera doesn't spin wildly */}
         <group ref={ref}>
           {/* the inner group handles the smooth visual rotation from the physics hook */}
-          <group ref={visualRef}>
+          <group ref={visualRef} rotation={initialSpawn.rotation}>
             {/* shift the inline model down by capsule bounds so feet touch the floor */}
             <group
               position={[0, -(capsuleHalfHeight + capsuleRadius), 0]}

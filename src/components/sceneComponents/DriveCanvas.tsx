@@ -32,6 +32,7 @@ import { useMountSystem } from "../../hooks/useMountSystem";
 import MiniMap, { MiniMapFBO } from "../MiniMap";
 import PlayButtonUI from "../PlayButtonUI";
 import { useUIStore } from "../../stores/useUIStore";
+import { useCityStore } from "../../stores/useCityStore";
 import GridHelperXYZ from "./GridHelperXYZ";
 
 const DriveScene = () => {
@@ -50,6 +51,14 @@ const DriveScene = () => {
   // fetch active object (containing control type and entity id) and setter
   const active = useVehicleStore((state) => state.active);
   const setActive = useVehicleStore((state) => state.setActive);
+  const cityVersion = useCityStore((state) => state.version);
+  const prevCityVersionRef = useRef(cityVersion);
+
+  useEffect(() => {
+    if (prevCityVersionRef.current === cityVersion) return;
+    prevCityVersionRef.current = cityVersion;
+    setActive(CONTROL_STATE.PLAYER, ENTITY_ID.PLAYER_1);
+  }, [cityVersion, setActive]);
 
   // determine active reference based on strict state mapping
   const activeTargetRef =

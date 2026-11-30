@@ -7,15 +7,14 @@ import { forwardRef, useMemo, useRef, useEffect } from "react";
 import * as THREE from "three";
 import { useGLTF, Html } from "@react-three/drei";
 import type { GLTF } from "three-stdlib";
-import {
-  vehicleCar04Constants,
-  respawnValues,
-} from "../../constants/vehicleConstants";
+import { vehicleCar04Constants } from "../../constants/vehicleConstants";
 import { useTweakpane } from "../../hooks/useTweakpane";
 import { useVehicleCarCreator } from "../../hooks/useVehicleCarCreator";
 import { useAllVehicleInput } from "../../hooks/useAllVehicleInput";
 import { modelsSeperatedBank } from "../../utils/assetpaths";
 import { unwrapParam } from "../../utils/unwrapParam";
+import { getSpawnPose } from "../../utils/deadEndSpawns";
+import { useCitySpawnReset } from "../../hooks/useCitySpawnReset";
 import { type VehicleProps, ENTITY_ID } from "../../stores/useVehicleStore";
 import TrailEngine from "./TrailEngine";
 import { useCustomizationStore } from "../../stores/useCustomizationStore";
@@ -90,9 +89,10 @@ const labelStyle: React.CSSProperties = {
 // vehicle car component
 const VehicleCar04 = forwardRef<THREE.Group, VehicleProps>(
   ({ spawnMode }, ref) => {
-    const initialSpawn = respawnValues[spawnMode].car04;
+    const initialSpawn = getSpawnPose("car04", spawnMode);
 
     const chassisRef = useRef<RapierRigidBody>(null);
+    useCitySpawnReset(chassisRef, "car04", spawnMode);
     const visualRef = useRef<THREE.Group>(null);
     const wheelsRef = useRef<THREE.Object3D[]>([]);
     const controlsRef = useAllVehicleInput();

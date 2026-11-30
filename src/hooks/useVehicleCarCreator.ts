@@ -13,9 +13,16 @@ import {
   ENTITY_ID,
   type TypeEntityId,
 } from "../stores/useVehicleStore";
-import respawnVehicle from "../utils/respawnVehicle";
+import respawnVehicle, { type typeRespawnVehicle } from "../utils/respawnVehicle";
 import { unwrapParam } from "../utils/unwrapParam";
 import { respawnValues } from "../constants/vehicleConstants";
+
+const CAR_SPAWN_KEY_MAP: Partial<Record<TypeEntityId, typeRespawnVehicle>> = {
+  [ENTITY_ID.CAR_1]: "car01",
+  [ENTITY_ID.CAR_2]: "car02",
+  [ENTITY_ID.CAR_3]: "car03",
+  [ENTITY_ID.CAR_4]: "car04",
+};
 
 // define up vector
 const up = new THREE.Vector3(0, 1, 0);
@@ -248,7 +255,7 @@ export const useVehicleCarCreator = (
             mount: false,
           };
 
-    const carSpawnKey = entityId === ENTITY_ID.CAR_2 ? "car02" : "car01";
+    const carSpawnKey = CAR_SPAWN_KEY_MAP[entityId] ?? "car01";
 
     // manual respawn trigger
     if (controls.respawn) {

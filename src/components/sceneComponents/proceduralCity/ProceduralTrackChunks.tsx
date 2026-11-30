@@ -4,7 +4,7 @@ import { useGLTF } from "@react-three/drei";
 import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { useTweakpane } from "../../../hooks/useTweakpane";
 import { propSet } from "../../../utils/assetpaths";
-import { respawnValues } from "../../../constants/vehicleConstants";
+import { getDriveSpawnZones } from "../../../utils/deadEndSpawns";
 import { worldConstants } from "../../../constants/worldConstants";
 import type { typeActiveChunk } from "./worker/chunk.worker";
 import FencePostsInstanced from "../trackPieces/FencePostsInstanced";
@@ -97,17 +97,6 @@ for (const key of CURATED_PROP_KEYS) {
 }
 useGLTF.preload(propSet.fenceSmall);
 
-// spawn pad coordinates kept clear of obstacles on origin chunk
-const SPAWN_CLEARANCE_ZONES: readonly [number, number][] = [
-  [respawnValues.drive.player.position[0], respawnValues.drive.player.position[2]],
-  [respawnValues.drive.car01.position[0], respawnValues.drive.car01.position[2]],
-  [respawnValues.drive.car02.position[0], respawnValues.drive.car02.position[2]],
-  [respawnValues.drive.car03.position[0], respawnValues.drive.car03.position[2]],
-  [respawnValues.drive.car04.position[0], respawnValues.drive.car04.position[2]],
-  [respawnValues.drive.plane01.position[0], respawnValues.drive.plane01.position[2]],
-  [respawnValues.drive.helicopter01.position[0], respawnValues.drive.helicopter01.position[2]],
-];
-
 const tempMatrixHelper = new THREE.Object3D();
 const tempPieceMatrix = new THREE.Matrix4();
 const tempPieceQuat = new THREE.Quaternion();
@@ -166,8 +155,12 @@ const transformLocalOffset = (
 };
 
 // check whether world position stays clear of initial vehicle spawn pads
-const isNearInitialSpawn = (worldX: number, worldZ: number): boolean => {
-  for (const [sx, sz] of SPAWN_CLEARANCE_ZONES) {
+const isNearInitialSpawn = (
+  worldX: number,
+  worldZ: number,
+  spawnZones: readonly [number, number][],
+): boolean => {
+  for (const [sx, sz] of spawnZones) {
     if (Math.hypot(worldX - sx, worldZ - sz) < 28) {
       return true;
     }
@@ -182,6 +175,7 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk): typeChunkUrbanLayout => 
 
   const { chunkX, chunkZ, solvedTrack } = chunk;
   const rng = createSeededRng(hashChunkCoords(chunkX, chunkZ, solvedTrack.seed, 9137));
+  const spawnZones = getDriveSpawnZones(solvedTrack.seed, worldConstants.chunkRadius);
   const chunkOriginX = chunkX * 512;
   const chunkOriginZ = chunkZ * 512;
 
@@ -200,7 +194,7 @@ const buildChunkUrbanLayout = (chunk: typeActiveChunk): typeChunkUrbanLayout => 
   for (const p of solvedTrack.placements) {
     const worldX = chunkOriginX + p.localX;
     const worldZ = chunkOriginZ + p.localZ;
-    const nearSpawn = isNearInitialSpawn(worldX, worldZ);
+    const nearSpawn = isNearInitialSpawn(worldX, worldZ, spawnZones);
 
     if (p.pieceId === "empty") {
       emptyPlacements.push(p);

@@ -2,14 +2,16 @@ import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { respawnValues } from "../constants/vehicleConstants";
 import { worldConstants } from "../constants/worldConstants";
+import { getSpawnPose, type typeRespawnVehicle } from "./deadEndSpawns";
 
-export type typeRespawnVehicle = keyof typeof respawnValues.drive;
+export type { typeRespawnVehicle };
 
 // strictly type the incoming parameters directly from the global store
 type typeRespawnVehicleFunc = {
   vehicleType: typeRespawnVehicle;
   vehicleBody: RapierRigidBody;
   mode?: "drive" | "garage";
+  resetToSpawn?: boolean;
 };
 
 // initialize reusable objects outside the function to prevent garbage collection stutters
@@ -34,9 +36,10 @@ const respawnVehicle = ({
   vehicleType,
   vehicleBody,
   mode = "drive",
+  resetToSpawn = false,
 }: typeRespawnVehicleFunc) => {
-  // extract the target respawn data by chaining through the requested mode
-  const spawnData = respawnValues[mode][vehicleType];
+  // extract the target respawn data resolved for active city seed or garage
+  const spawnData = getSpawnPose(vehicleType, mode);
 
   // fatal error failsafe just in case a bad vehicle type gets passed
   if (!spawnData) return;
@@ -49,13 +52,13 @@ const respawnVehicle = ({
   const fellIntoVoid = currentPos.y < respawnValues.universalRespawnLimit;
 
   const targetX =
-    mode === "drive" && fellIntoVoid && outOfWorld
+    resetToSpawn || (mode === "drive" && fellIntoVoid && outOfWorld)
       ? spawnData.position[0]
       : mode === "garage"
         ? spawnData.position[0]
         : THREE.MathUtils.clamp(currentPos.x, -SAFE_RESPAWN_BOUND, SAFE_RESPAWN_BOUND);
   const targetZ =
-    mode === "drive" && fellIntoVoid && outOfWorld
+    resetToSpawn || (mode === "drive" && fellIntoVoid && outOfWorld)
       ? spawnData.position[2]
       : mode === "garage"
         ? spawnData.position[2]
@@ -82,10 +85,8 @@ const respawnVehicle = ({
     true,
   );
 
-  // zero out linear momentum
+  // completely zero out all residual momentum so the vehicle settles cleanly
   vehicleBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-
-  // zero out angular momentum
   vehicleBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
 };
 
