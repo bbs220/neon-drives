@@ -1,5 +1,12 @@
+import { useEffect } from "react";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { worldConstants } from "../../../constants/worldConstants";
+import { useTweakpane } from "../../../hooks/useTweakpane";
+import {
+  GROUND_GRID_DEFAULT_PARAMS,
+  updateGroundGridMaterial,
+  type typeGroundGridParams,
+} from "../trackPieces/groundGridMaterial";
 import type { typeActiveChunk } from "./worker/chunk.worker";
 
 type GroundTileProps = {
@@ -35,6 +42,48 @@ type typeGroundProps = {
 };
 
 const ProceduralGround = ({ activeChunks }: typeGroundProps) => {
+  // ground grid shader controls synced globally to piece base meshes
+  const gridParams = useTweakpane(
+    { title: "📔 Ground Grid", expanded: false },
+    {
+      gridSize: {
+        value: GROUND_GRID_DEFAULT_PARAMS.gridSize,
+        min: 16.0,
+        max: 128.0,
+        step: 16,
+      },
+      subGridSize: {
+        value: GROUND_GRID_DEFAULT_PARAMS.subGridSize,
+        min: 4.0,
+        max: 32.0,
+        step: 4,
+      },
+      crossSize: {
+        value: GROUND_GRID_DEFAULT_PARAMS.crossSize,
+        min: 0.01,
+        max: 0.5,
+      },
+      crossOpacity: {
+        value: GROUND_GRID_DEFAULT_PARAMS.crossOpacity,
+        min: 0.0,
+        max: 1.0,
+      },
+      gridThickness: {
+        value: GROUND_GRID_DEFAULT_PARAMS.gridThickness,
+        min: 0.1,
+        max: 5.0,
+        step: 0.1,
+      },
+      lineColor: { value: GROUND_GRID_DEFAULT_PARAMS.lineColor },
+      crossColor: { value: GROUND_GRID_DEFAULT_PARAMS.crossColor },
+      bgColor: { value: GROUND_GRID_DEFAULT_PARAMS.bgColor },
+    },
+  );
+
+  useEffect(() => {
+    updateGroundGridMaterial(gridParams as typeGroundGridParams);
+  }, [gridParams]);
+
   return (
     <group>
       {activeChunks.map((c) => (

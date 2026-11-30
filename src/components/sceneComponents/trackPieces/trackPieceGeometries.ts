@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { groundGridMaterial } from "./groundGridMaterial";
 import { type typePieceId } from "./trackSockets";
 import {
   buildQuadrantGeometries,
@@ -60,11 +61,7 @@ export const trackSharedMaterials = {
   yellow: new THREE.MeshBasicMaterial({
     color: "#ffea00",
   }),
-  foundation: new THREE.MeshStandardMaterial({
-    color: "#07070a",
-    roughness: 0.95,
-    metalness: 0.05,
-  }),
+  foundation: groundGridMaterial,
   rampSupport: new THREE.MeshStandardMaterial({
     color: "#0b0d13",
     roughness: 0.85,

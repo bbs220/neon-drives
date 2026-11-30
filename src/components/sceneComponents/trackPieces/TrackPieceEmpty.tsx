@@ -1,4 +1,5 @@
 import { RigidBody } from "@react-three/rapier";
+import { groundGridMaterial } from "./groundGridMaterial";
 import { type typeTrackPieceProps } from "./trackPieceTypes";
 
 // modular empty lot or plaza piece spanning sixty four meters
@@ -11,16 +12,14 @@ const TrackPieceEmpty = ({
     <group position={position} rotation={rotation}>
       {/* driveable plaza foundation collider */}
       <RigidBody type="fixed" colliders="cuboid" friction={0.9}>
-        <mesh position={[0, -0.01, 0]} receiveShadow>
+        <mesh position={[0, -0.01, 0]} material={groundGridMaterial} receiveShadow>
           <boxGeometry args={[64, 0.02, 64]} />
-          <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
         </mesh>
       </RigidBody>
 
       {/* recessed dark synthwave plaza deck */}
-      <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]} material={groundGridMaterial} receiveShadow>
         <planeGeometry args={[58, 58]} />
-        <meshStandardMaterial color="#0d0e14" roughness={0.9} metalness={0.08} />
       </mesh>
 
       {/* metallic perimeter frame trim */}

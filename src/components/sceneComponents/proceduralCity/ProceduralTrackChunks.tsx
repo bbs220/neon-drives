@@ -13,6 +13,7 @@ import {
   trackSharedMaterials,
   type typeRoadPieceId,
 } from "../trackPieces/trackPieceGeometries";
+import { groundGridMaterial } from "../trackPieces/groundGridMaterial";
 import { extractFenceParts } from "../trackPieces/trackPieceUtils";
 import type { typeSolvedPlacement } from "../trackPieces/wfcSolver";
 
@@ -508,19 +509,19 @@ const InstancedEmptyLots = ({ placements }: { placements: typeWorldLotCoord[] })
         key={`empty_found_${lotCapacity}`}
         ref={foundationRef}
         args={[undefined, undefined, lotCapacity]}
+        material={groundGridMaterial}
         receiveShadow
       >
         <boxGeometry args={[64, 0.02, 64]} />
-        <meshStandardMaterial color="#07070a" roughness={0.95} metalness={0.05} />
       </instancedMesh>
       <instancedMesh
         key={`empty_deck_${lotCapacity}`}
         ref={deckRef}
         args={[undefined, undefined, lotCapacity]}
+        material={groundGridMaterial}
         receiveShadow
       >
         <planeGeometry args={[58, 58]} />
-        <meshStandardMaterial color="#0d0e14" roughness={0.9} metalness={0.08} />
       </instancedMesh>
       <instancedMesh
         key={`empty_trim_${segCapacity}`}
