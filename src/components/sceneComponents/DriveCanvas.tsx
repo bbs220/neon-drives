@@ -91,8 +91,8 @@ const DriveScene = () => {
   } = useTweakpane(
     { title: "☀️ Scene", expanded: false },
     {
-      showFPS: { value: true, label: "show fps" },
-      showGizmo: { value: true, label: "show gizmo" },
+      showFPS: { value: false, label: "show fps" },
+      showGizmo: { value: false, label: "show gizmo" },
       cameraDebug: { value: sceneConstants.isDev, label: "camera debug" },
       activeVehicle: {
         value: active.entity,
